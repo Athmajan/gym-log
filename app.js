@@ -238,7 +238,7 @@ ${
     ? `<section><h2>Previous days</h2><div class="list">${ds
         .map(d => {
           const n = Object.values(d.log).reduce((t, l) => t + full(l).length, 0);
-          return row('d:' + d.id, fmt(d.date), n ? n + ' sets logged' : d.old ? 'Results not copied yet' : 'Nothing logged yet');
+          return row('d:' + d.id, fmt(d.date), n ? n + ' sets logged' : d.old ? 'Results not copied yet' : d.date < today() ? 'No results recorded' : 'Nothing logged yet');
         })
         .join('')}</div></section>`
     : ''
