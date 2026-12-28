@@ -417,3 +417,33 @@ ol {
   display: grid;
   gap: 6px;
 }
+.thumb {
+  flex: none;
+  width: 64px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.thumb.big {
+  width: 120px;
+  height: 100px;
+}
+.pic {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  border-radius: 14px;
+  background: var(--fill);
+}
+.what {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.txt.file {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  overflow: hidden;
+}

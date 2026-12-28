@@ -26,10 +26,12 @@ test('merge adds what is missing and never changes what is there', () => {
   mine.ex.row.name = 'My row';
   file.days[0].log.row.sets = [['1', '1']];
   file.days.push({ id: 'e', w: 'a', date: '2026-12-19', log: {} });
+  file.ex.row.yt = 'https://youtu.be/dQw4w9WgXcQ';
   file.ex.press = { name: 'Press', sets: 2 };
   file.workouts[0].ex.push('press');
   const out = merge(mine, file);
   assert.equal(out.ex.row.name, 'My row');
+  assert.equal(out.ex.row.yt, 'https://youtu.be/dQw4w9WgXcQ'); // it had none
   assert.deepEqual(out.days[0].log.row.sets, [['42', '8']]);
   assert.equal(out.days.length, 2);
   assert.deepEqual(out.workouts[0].ex, ['row', 'press']);

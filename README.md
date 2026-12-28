@@ -16,7 +16,8 @@ deletes the log.
 
 There is no build step. `npm start` serves the app at http://localhost:8000.
 
-- `app.js` draws the screens, `data.js` checks and merges logs, `app.css` is the look.
+- `app.js` draws the screens, `data.js` checks and merges logs, `pics.js` keeps the exercise
+  pictures, `app.css` is the look.
 - `sw.js` keeps the app working offline. After any change run `npm run version`, or phones keep the old version.
 - `npm install && npm test` runs the tests. Set `CHROME` to a Chrome path to use that browser.
 

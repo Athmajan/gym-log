@@ -1,4 +1,5 @@
 import { clean, empty, full, merge, video } from './data.js';
+import { loadPics, mergePics, pics, setPic, shrink } from './pics.js';
 
 const KEY = 'gymlog-1',
   app = document.getElementById('app');
@@ -6,7 +7,8 @@ let S,
   V = { p: 'home' },
   sure = '',
   saveFailed = false,
-  msg = '';
+  msg = '',
+  newPic; // picture chosen in the exercise form and not saved yet, '' to remove it
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
 const uid = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const two = n => String(n).padStart(2, '0');
@@ -48,6 +50,7 @@ const backupDue = () => {
 const go = v => {
   sure = '';
   msg = '';
+  newPic = undefined;
   V = v;
   save();
   draw();
@@ -75,8 +78,9 @@ const tabs = c =>
   `<nav aria-label="Main"><button data-a="home" ${c == 0 ? 'aria-current="page"' : ''}>Workouts</button><button data-a="lib" ${c == 1 ? 'aria-current="page"' : ''}>Exercises</button><button data-a="backup" ${c == 2 ? 'aria-current="page"' : ''}>Backup</button></nav>`;
 const target = x =>
   `<dl class="target"><div><dt>Sets</dt><dd>${esc(x.sets)}</dd></div><div><dt>Reps</dt><dd>${esc(x.reps)}</dd></div><div><dt>Rest</dt><dd>${esc(x.rest || '–')}</dd></div></dl>${x.note ? `<p>${esc(x.note)}</p>` : ''}`;
-const row = (a, b, s) =>
-  `<button class="row" data-a="${a}"><span class="grow"><b>${b}</b><small>${s}</small></span><span class="arr" aria-hidden="true">›</span></button>`;
+const thumb = id => (pics.has(id) ? `<img class="thumb" src="${pics.get(id)}" alt="">` : '');
+const row = (a, b, s, pic = '') =>
+  `<button class="row" data-a="${a}">${pic}<span class="grow"><b>${b}</b><small>${s}</small></span><span class="arr" aria-hidden="true">›</span></button>`;
 
 const points = (e, m) =>
   S.days
@@ -120,7 +124,7 @@ const chart = () => {
   const vs = ps.map(p => p.v),
     lo = Math.min(...vs),
     hi = Math.max(...vs),
-    raw = Math.max((hi - lo) / 2, hi * 0.04, 0.5),
+    raw = Math.max((hi - lo) / 2, hi * 0.04, m == 'reps' ? 1 : 0.5),
     mag = 10 ** Math.floor(Math.log10(raw)),
     st = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= raw);
   let a = Math.max(0, Math.floor(lo / st) * st),
@@ -227,7 +231,7 @@ ${
           const x = S.ex[e];
           return v.edit
             ? `<div class="row"><span class="grow"><b>${esc(x.name)}</b></span>${i ? `<button class="txt" data-a="up:${i}" aria-label="Move ${esc(x.name)} up">Up</button>` : ''}<button class="txt" data-a="rm:${i}" aria-label="Remove ${esc(x.name)}">Remove</button></div>`
-            : row('x:' + e, esc(x.name), goal(x));
+            : row('x:' + e, esc(x.name), goal(x), thumb(e));
         })
         .join('')}</div>`
     : `<p class="empty">Add the first exercise to this workout.</p>`
@@ -251,7 +255,7 @@ ${
       o = exs().filter(([k]) => !w.ex.includes(k));
     return (
       head('Add an exercise', 'To ' + esc(w.name), 'w:' + w.id) +
-      `<main><button class="go" data-a="newx:${w.id}">Create a new exercise</button>${o.length ? `<section><h2>Or use one you have</h2><div class="list">${o.map(([k, x]) => row('put:' + k, esc(x.name), goal(x))).join('')}</div></section>` : ''}</main>` +
+      `<main><button class="go" data-a="newx:${w.id}">Create a new exercise</button>${o.length ? `<section><h2>Or use one you have</h2><div class="list">${o.map(([k, x]) => row('put:' + k, esc(x.name), goal(x), thumb(k))).join('')}</div></section>` : ''}</main>` +
       tabs(0)
     );
   },
@@ -270,7 +274,7 @@ ${ids
       p = prev(d, e),
       ps = p ? full(p.log[e]) : [],
       n = Math.max(l.sets.length, l.n ?? Math.max(+x.sets, ps.length), 1);
-    return `<section class="lift"><button data-a="x:${e}"><h3>${esc(x.name)}</h3><span class="soft">${goal(x)}${x.rest ? ', rest ' + esc(x.rest) : ''}${x.note ? '<br>' + esc(x.note) : ''}</span></button>
+    return `<section class="lift"><button class="what" data-a="x:${e}">${thumb(e)}<span><h3>${esc(x.name)}</h3><span class="soft">${goal(x)}${x.rest ? ', rest ' + esc(x.rest) : ''}${x.note ? '<br>' + esc(x.note) : ''}</span></span></button>
 <div class="set h"><span>${p ? fmt(p.date).replace(/^\w+,? /, '') : 'Last time'}</span><span>kg</span><span></span><span>Reps</span></div>
 ${Array.from({ length: n }, (_, i) => {
   const s = l.sets[i] || ['', ''],
@@ -288,7 +292,7 @@ ${Array.from({ length: n }, (_, i) => {
     return (
       head('Exercises', 'Every exercise you can put in a workout') +
       `<main><button class="go" data-a="newx:">Create a new exercise</button><section>${exs().length ? '' : '<p class="soft">No exercises yet.</p>'}<div class="list">${exs()
-        .map(([k, x]) => row('x:' + k, esc(x.name), goal(x)))
+        .map(([k, x]) => row('x:' + k, esc(x.name), goal(x), thumb(k)))
         .join('')}</div></section></main>` +
       tabs(1)
     );
@@ -300,7 +304,7 @@ ${Array.from({ length: n }, (_, i) => {
     return (
       head(esc(x.name), '', 'from') +
       `<main>
-<section>${y && navigator.onLine ? `<iframe class="video" src="https://www.youtube-nocookie.com/embed/${y.id}?playsinline=1&rel=0${y.start ? '&start=' + y.start : ''}" title="Video of ${esc(x.name)}" allow="fullscreen; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>` : `<div class="video"><svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c4162a"/><path d="M24 18l20 12-20 12z" fill="#fff"/></svg><span>${y ? 'You are offline. The video needs a connection.' : 'No video yet. Tap Edit exercise to add a YouTube link.'}</span></div>`}${y ? `<a class="btn" href="https://www.youtube.com/watch?v=${y.id}${y.start ? '&t=' + y.start : ''}" target="_blank" rel="noopener">Open on YouTube</a>` : ''}</section>
+<section>${y && navigator.onLine ? `<iframe class="video" src="https://www.youtube-nocookie.com/embed/${y.id}?playsinline=1&rel=0${y.start ? '&start=' + y.start : ''}" title="Video of ${esc(x.name)}" allow="fullscreen; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>` : pics.has(v.id) ? `<img class="pic" src="${pics.get(v.id)}" alt="Picture of ${esc(x.name)}">${y ? '<p class="soft">You are offline. The video needs a connection.</p>' : ''}` : `<div class="video"><svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c4162a"/><path d="M24 18l20 12-20 12z" fill="#fff"/></svg><span>${y ? 'You are offline. The video needs a connection.' : 'No picture yet. Tap Edit exercise to add a picture or a YouTube link.'}</span></div>`}${y ? `<a class="btn" href="https://www.youtube.com/watch?v=${y.id}${y.start ? '&t=' + y.start : ''}" target="_blank" rel="noopener">Open on YouTube</a>` : ''}</section>
 <section><h2>Progress</h2><div id="prog">${progress(v)}</div></section>
 <section><h2>Target</h2>${target(x)}</section>
 <section><h2>Previous results</h2>${h.length ? `<div class="list">${h.map(d => `<div class="row"><span class="grow"><b>${fmt(d.date)}</b><small>${full(d.log[v.id]).map(show).join(', ')}${d.log[v.id].note ? '<br>' + esc(d.log[v.id].note) : ''}</small></span></div>`).join('')}</div>` : '<p class="soft">Nothing logged yet.</p>'}</section>
@@ -310,11 +314,13 @@ ${Array.from({ length: n }, (_, i) => {
   },
   fx(v) {
     const x = S.ex[v.id] || { name: '', sets: 3, reps: '8-12', note: '', rest: '2 min', yt: '' },
-      f = v.f || x;
+      f = v.f || x,
+      pic = newPic ?? pics.get(v.id);
     return (
       head(v.id ? 'Edit exercise' : 'New exercise', v.w ? 'For ' + esc(W(v.w).name) : '', 'from') +
       `<main><form id="fx" novalidate>
 <label>Name<input id="f-name" value="${esc(f.name)}" autocomplete="off"></label>
+<div class="bar">${pic ? `<img class="thumb big" src="${pic}" alt="Picture of this exercise">` : ''}<label class="txt file">${pic ? 'Change picture' : 'Add a picture'}<input type="file" id="pic" accept="image/*"></label>${pic ? '<button type="button" class="txt" data-a="nopic">Remove picture</button>' : ''}</div>
 <label>YouTube link<span class="soft">Paste it from the YouTube app's Share button</span><input id="f-yt" type="url" value="${esc(f.yt)}" placeholder="https://youtu.be/…"></label>
 <div class="three"><label>Sets<input id="f-sets" inputmode="numeric" value="${esc(f.sets)}"></label><label>Reps<input id="f-reps" value="${esc(f.reps)}"></label><label>Rest<input id="f-rest" value="${esc(f.rest)}"></label></div>
 <label>Instructions<input id="f-note" value="${esc(f.note)}" placeholder="Start with 20 kg"></label>
@@ -388,6 +394,10 @@ const A = {
     W(id).ex.push(k);
     go({ p: 'w', id });
   },
+  nopic() {
+    newPic = '';
+    draw();
+  },
   newx: w => go({ p: 'fx', w, from: V }),
   editx: id => go({ p: 'fx', id, from: V }),
   same(e, i) {
@@ -441,13 +451,14 @@ const A = {
     }
     const id = V.id;
     S.ex[id].gone = 1;
+    setPic(id, '').catch(() => {});
     for (const w of S.workouts) w.ex = w.ex.filter(e => e != id);
     go({ p: 'lib' });
   },
   async export() {
     const { backup, ...rest } = S,
       name = `gym-log-${today()}.json`,
-      file = new File([JSON.stringify({ ...rest, backup: today() }, null, 1)], name, { type: 'application/json' });
+      file = new File([JSON.stringify({ ...rest, backup: today(), pics: Object.fromEntries(pics) }, null, 1)], name, { type: 'application/json' });
     try {
       if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
       else {
@@ -501,12 +512,26 @@ app.addEventListener('change', async e => {
       S = merge(S, clean(o));
       save();
       const nd = S.days.filter(d => Object.values(d.log).some(l => full(l).length) && before.get(d.id) !== JSON.stringify(d.log)).length,
-        nx = Object.keys(S.ex).length - x;
-      msg = `Loaded. Added ${nx} exercise${nx == 1 ? '' : 's'}, and results for ${nd} workout day${nd == 1 ? '' : 's'}.`;
+        nx = Object.keys(S.ex).length - x,
+        np = await mergePics(o.pics ?? {}, S.ex).catch(() => {
+          throw new Error('Your log was loaded, but the pictures could not be saved.');
+        });
+      msg = `Loaded. Added ${nx} exercise${nx == 1 ? '' : 's'}, and results for ${nd} workout day${nd == 1 ? '' : 's'}.${np ? ` Added ${np} picture${np == 1 ? '' : 's'}.` : ''}`;
     } catch (err) {
       msg = err.message;
     }
     return draw();
+  }
+  if (e.target.id == 'pic') {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      newPic = await shrink(f);
+      draw();
+    } catch (err) {
+      document.getElementById('err').textContent = err.message;
+    }
+    return;
   }
   if (e.target.id == 'date' && e.target.value) {
     D(V.id).date = e.target.value;
@@ -516,7 +541,7 @@ app.addEventListener('change', async e => {
 });
 const val = i => document.getElementById('f-' + i).value.trim();
 const read = () => Object.fromEntries(['name', 'yt', 'sets', 'reps', 'rest', 'note'].map(k => [k, val(k)]));
-app.addEventListener('submit', e => {
+app.addEventListener('submit', async e => {
   e.preventDefault();
   const v = V,
     err = t => (document.getElementById('err').textContent = t);
@@ -533,6 +558,13 @@ app.addEventListener('submit', e => {
   if (f.yt && !video(f.yt)) return err('That is not a link to a YouTube video. Copy it with the Share button on the video.');
   f.sets = Math.round(+f.sets);
   const id = v.id || uid();
+  if (newPic !== undefined) {
+    try {
+      await setPic(id, newPic);
+    } catch {
+      return err('Your phone could not save the picture. Free up some storage, or remove the picture and save again.');
+    }
+  }
   S.ex[id] = { ...S.ex[id], ...f };
   if (v.w) {
     W(v.w).ex.push(id);
@@ -580,5 +612,8 @@ addEventListener('storage', e => {
     }
   }
 });
+loadPics()
+  .then(() => pics.size && draw())
+  .catch(() => {});
 nav.storage?.persist?.();
 nav.serviceWorker?.register('sw.js');

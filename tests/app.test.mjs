@@ -122,6 +122,39 @@ test('shows every set from last time, even above the target', async () => {
   assert.deepEqual(p.errors, []);
 });
 
+test('pictures can be added, kept, backed up and removed', async () => {
+  const p = await open();
+  await p.click('text="Exercises"');
+  await p.click('text="Create a new exercise"');
+  await p.fill('#f-name', 'Row');
+  await p.setInputFiles('#pic', { name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no') });
+  await p.waitForSelector('text=/could not be opened/');
+  await p.setInputFiles('#pic', new URL('../icons/icon-512.png', import.meta.url).pathname);
+  await p.waitForSelector('img.thumb');
+  assert.equal(await p.inputValue('#f-name'), 'Row'); // choosing a picture keeps what was typed
+  await p.click('text="Save exercise"');
+  await p.waitForSelector('img.pic');
+  await p.reload();
+  await p.waitForSelector('img.pic');
+
+  await p.click('text="Backup"');
+  const [file] = await Promise.all([p.waitForEvent('download'), p.click('text="Save backup file"')]);
+  const q = await open();
+  await q.evaluate(s => localStorage.setItem('gymlog-1', s), await p.evaluate(() => localStorage.getItem('gymlog-1')));
+  await q.reload(); // same exercise, no picture yet
+  await q.click('text="Backup"');
+  await q.setInputFiles('#file', await file.path());
+  await q.waitForSelector('text=/Added 1 picture/');
+  await q.click('text="Exercises"');
+  await q.waitForSelector('img.thumb');
+  await q.click('text="Row"');
+  await q.click('text="Edit exercise"');
+  await q.click('text="Remove picture"');
+  await q.click('text="Save exercise"');
+  await q.waitForSelector('text=/No picture yet/');
+  assert.deepEqual([...p.errors, ...q.errors], []);
+});
+
 test('opens without a connection', async () => {
   const p = await open();
   await p.evaluate(() => navigator.serviceWorker.ready);

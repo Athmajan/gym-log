@@ -49,7 +49,10 @@ export function clean(o) {
 /** Adds what `b` has and `a` lacks. Nothing already in `a` is changed or removed. */
 export function merge(a, b) {
   const known = new Set(Object.keys(a.ex));
-  for (const [k, x] of Object.entries(b.ex)) a.ex[k] ??= x;
+  for (const [k, x] of Object.entries(b.ex)) {
+    a.ex[k] ??= x;
+    a.ex[k].yt ||= x.yt;
+  }
   for (const w of b.workouts) {
     const mine = a.workouts.find(x => x.id === w.id);
     if (!mine) a.workouts.push(w);
