@@ -80,7 +80,7 @@ test('create, log, look back, back up and restore', async () => {
   const q = await open();
   await q.click('text="Load a backup file"');
   await q.setInputFiles('#file', await file.path());
-  await q.waitForSelector('text="Loaded. Added 1 exercise and 2 workout days."');
+  await q.waitForSelector('text="Loaded. Added 1 exercise, and results for 2 workout days."');
   await q.setInputFiles('#file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('no') });
   await q.waitForSelector('text="This is not a Gym log backup."');
   await q.click('text="Exercises"');
@@ -106,6 +106,19 @@ test('deleting an exercise keeps its past results', async () => {
   await p.click('[data-a="d:d"]');
   assert.match(await main(p), /Row/);
   assert.equal(await p.inputValue('.set >> nth=1 >> input >> nth=0'), '40');
+  assert.deepEqual(p.errors, []);
+});
+
+test('shows every set from last time, even above the target', async () => {
+  const p = await open();
+  await p.evaluate(() => localStorage.setItem('gymlog-1', JSON.stringify({
+    ex: { press: { name: 'Press', sets: 2 } }, workouts: [{ id: 'a', name: 'A', ex: ['press'] }],
+    days: [{ id: 'd', w: 'a', date: '2026-01-05', log: { press: { sets: [['85', '10'], ['85', '11'], ['85', '12']], note: '' } } }],
+  })));
+  await p.reload();
+  await p.click('text="A"');
+  await p.click(`text="Start today's workout"`);
+  assert.match(await main(p), /85 × 12/);
   assert.deepEqual(p.errors, []);
 });
 

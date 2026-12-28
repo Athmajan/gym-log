@@ -269,7 +269,7 @@ ${ids
       l = d.log[e] || { sets: [], note: '' },
       p = prev(d, e),
       ps = p ? full(p.log[e]) : [],
-      n = Math.max(l.sets.length, l.n ?? +x.sets, 1);
+      n = Math.max(l.sets.length, l.n ?? Math.max(+x.sets, ps.length), 1);
     return `<section class="lift"><button data-a="x:${e}"><h3>${esc(x.name)}</h3><span class="soft">${goal(x)}${x.rest ? ', rest ' + esc(x.rest) : ''}${x.note ? '<br>' + esc(x.note) : ''}</span></button>
 <div class="set h"><span>${p ? fmt(p.date).replace(/^\w+,? /, '') : 'Last time'}</span><span>kg</span><span></span><span>Reps</span></div>
 ${Array.from({ length: n }, (_, i) => {
@@ -496,13 +496,13 @@ app.addEventListener('change', async e => {
       } catch {
         throw new Error('This is not a Gym log backup.');
       }
-      const n = S.days.length,
+      const before = new Map(S.days.map(d => [d.id, JSON.stringify(d.log)])),
         x = Object.keys(S.ex).length;
       S = merge(S, clean(o));
       save();
-      const nd = S.days.length - n,
+      const nd = S.days.filter(d => Object.values(d.log).some(l => full(l).length) && before.get(d.id) !== JSON.stringify(d.log)).length,
         nx = Object.keys(S.ex).length - x;
-      msg = `Loaded. Added ${nx} exercise${nx == 1 ? '' : 's'} and ${nd} workout day${nd == 1 ? '' : 's'}.`;
+      msg = `Loaded. Added ${nx} exercise${nx == 1 ? '' : 's'}, and results for ${nd} workout day${nd == 1 ? '' : 's'}.`;
     } catch (err) {
       msg = err.message;
     }

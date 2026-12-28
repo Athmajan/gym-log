@@ -38,9 +38,11 @@ test('merge adds what is missing and never changes what is there', () => {
 test('merge fills an empty day, and does not bring back a removed exercise', () => {
   const mine = log();
   mine.days[0].log = {};
+  mine.days[0].old = 1;
   mine.workouts[0].ex = [];
   const out = merge(mine, log());
   assert.deepEqual(out.days[0].log.row.sets, [['42', '8']]);
+  assert.equal(out.days[0].old, undefined);
   assert.deepEqual(out.workouts[0].ex, []);
 });
 

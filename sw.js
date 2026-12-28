@@ -1,6 +1,6 @@
 // Keeps the whole app on the phone, so it opens without a connection.
 // VERSION is written by tools/version.mjs. A new value makes phones fetch the new files.
-const VERSION = '408f992711';
+const VERSION = '6031863686';
 const CACHE = 'gymlog-' + VERSION;
 const FILES = [
   './',

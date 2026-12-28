@@ -58,6 +58,7 @@ export function merge(a, b) {
   for (const d of b.days) {
     const mine = a.days.find(x => x.id === d.id);
     if (!mine) { a.days.push(d); continue; }
+    if (!d.old) delete mine.old;
     for (const [e, l] of Object.entries(d.log)) if (!full(mine.log[e]).length && !mine.log[e]?.note) mine.log[e] = l;
   }
   return a;
