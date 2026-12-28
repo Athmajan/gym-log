@@ -75,8 +75,8 @@ test('create, log, look back, back up and restore', async () => {
   assert.equal(await frame.evaluate(f => f.isConnected), true); // the video keeps playing
 
   await p.click('text="Backup"');
-  const [file] = await Promise.all([p.waitForEvent('download'), p.click('text="Save backup file"')]);
-  await p.waitForSelector('text="Backup saved."');
+  const [file] = await Promise.all([p.waitForEvent('download', d => d.suggestedFilename().endsWith('.json')), p.click('text="Export results and backup"')]);
+  await p.waitForSelector('text="Results and backup exported."');
   const q = await open();
   await q.click('text="Load a backup file"');
   await q.setInputFiles('#file', await file.path());
@@ -138,7 +138,7 @@ test('pictures can be added, kept, backed up and removed', async () => {
   await p.waitForSelector('img.pic');
 
   await p.click('text="Backup"');
-  const [file] = await Promise.all([p.waitForEvent('download'), p.click('text="Save backup file"')]);
+  const [file] = await Promise.all([p.waitForEvent('download', d => d.suggestedFilename().endsWith('.json')), p.click('text="Export results and backup"')]);
   const q = await open();
   await q.evaluate(s => localStorage.setItem('gymlog-1', s), await p.evaluate(() => localStorage.getItem('gymlog-1')));
   await q.reload(); // same exercise, no picture yet
@@ -276,6 +276,62 @@ test('body weight and its trend', async () => {
   assert.match(await p.innerText('h1'), /Body weight/);
   assert.equal(await p.locator('#chart circle').count(), 2);
   assert.deepEqual(p.errors, []);
+});
+
+test('asks for an export after two new workouts, and shares both files', async () => {
+  const p = await open();
+  await p.addInitScript(() => {
+    navigator.canShare = () => true;
+    navigator.share = async ({ files }) => {
+      if (window.refuse) throw new DOMException('', 'AbortError');
+      window.sent = { active: navigator.userActivation.isActive, names: files.map(f => f.name), csv: await files[0].text(), json: await files.at(-1).text() };
+    };
+  });
+  const iso = n => p.evaluate(n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, n);
+  const day = (id, date) => ({ id, w: 'a', date, log: { row: { sets: [['40', '8']], note: '' } } });
+  const put = days => p.evaluate(days => localStorage.setItem('gymlog-1', JSON.stringify({ ex: { row: { name: 'Row', sets: 1 } }, workouts: [{ id: 'a', name: 'Legs', ex: ['row'] }], days })), days);
+  const asks = () => p.locator('text="Export now"').count();
+  await put([day('d1', await iso(0))]);
+  await p.reload();
+  assert.equal(await asks(), 0); // one new workout can wait
+  await put([day('d1', await iso(-3))]);
+  await p.reload();
+  assert.equal(await asks(), 1); // but not for three days
+  await put([day('d1', await iso(-1)), day('d2', await iso(0))]);
+  await p.reload();
+  assert.match(await main(p), /2 workout days have results/);
+  await p.evaluate(() => (window.refuse = 1));
+  await p.click('text="Export now"');
+  await p.waitForSelector('text="Export cancelled."');
+  await p.reload();
+  await p.click('text="Export now"');
+  await p.waitForSelector('text="Results and backup exported."');
+  const sent = await p.evaluate(() => window.sent);
+  assert.ok(sent.active);
+  assert.match(sent.names.join(), /results-.*\.csv,.*backup-.*\.json$/);
+  assert.match(sent.csv, /Legs,,Row,1,40,8,/);
+  await p.reload();
+  assert.equal(await asks(), 0);
+
+  await p.click('text="Legs"'); // changing one exported day is one new thing
+  await p.click('[data-a="d:d1"]');
+  await p.fill('#kg', '80');
+  await p.click('text="Save workout"');
+  await p.click('text="‹ Back"');
+  await p.click('text="Backup"');
+  assert.match(await main(p), /1 workout day is waiting/);
+  await p.click('text="Add calendar reminder"');
+  await p.waitForSelector('text=/reminder shows in your Calendar/');
+  assert.match((await p.evaluate(() => window.sent)).json, /RRULE/);
+
+  const q = await open(); // what a backup brings back is not new
+  await q.click('text="Backup"');
+  await q.setInputFiles('#file', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(sent.json) });
+  await q.waitForSelector('text=/Loaded/');
+  assert.match(await main(q), /It has all your results|Nothing exported yet\. ?\n/);
+  await q.click('text="Workouts"');
+  assert.equal(await q.locator('text="Export now"').count(), 0);
+  assert.deepEqual([...p.errors, ...q.errors], []);
 });
 
 test('saving a past workout with no results keeps it', async () => {

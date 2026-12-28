@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, addMonths, ics, monthGrid, shortcutLink } from '../calendar.js';
-import { clean, merge, video } from '../data.js';
+import { addDays, addMonths, ics, monthGrid, reminder, shortcutLink } from '../calendar.js';
+import { clean, csv, merge, results, video } from '../data.js';
 
 const log = () => ({
   ex: { row: { name: 'Row', sets: 3, reps: '6-10', note: '', rest: '2 min', yt: '' } },
@@ -102,6 +102,38 @@ test('body weight is kept, and a backup only fills an empty one', () => {
   mine.days[0].kg = '81';
   assert.equal(merge(mine, file).days[0].kg, '81');
   assert.equal(merge(mine, log()).days[0].kg, '81');
+});
+
+test('results as a spreadsheet', () => {
+  const o = log();
+  o.ex.row.name = 'Row, "wide"';
+  o.days = [
+    { id: 'e', w: 'a', date: '2026-12-20', kg: '82.4', log: { row: { sets: [['42', '8'], ['', ''], ['', '12']], note: '=1+1' } } },
+    { id: 'd', w: 'a', date: '2026-12-01', log: {} },
+  ];
+  const name = o.workouts[0].name;
+  assert.deepEqual(csv(o).replace('\ufeff', '').split('\r\n').slice(1), [
+    `2026-12-01,${name},,,,,,`,
+    `2026-12-20,${name},82.4,"Row, ""wide""",1,42,8,'=1+1`,
+    `2026-12-20,${name},82.4,"Row, ""wide""",2,,12,`,
+    '',
+  ]);
+});
+
+test('results changes only when something recorded does', () => {
+  const d = log().days[0], was = results(d);
+  d.log.press = { sets: [['', '']], note: '' };
+  d.log.row.n = 5;
+  assert.equal(results(d), was);
+  d.kg = '80';
+  assert.notEqual(results(d), was);
+  assert.equal(results({ date: '2026-12-01', log: {} }), '');
+});
+
+test('export reminder', () => {
+  const t = reminder(new Date(2026, 11, 28, 12)); // a Monday
+  assert.match(t, /DTSTART:20261230T200000\r\n/);
+  assert.match(t, /RRULE:FREQ=WEEKLY;BYDAY=WE,SU\r\n/);
 });
 
 test('video reads YouTube links only', () => {

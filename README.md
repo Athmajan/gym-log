@@ -9,7 +9,7 @@ Everything you log stays on your own phone.
 2. Tap Share, then Add to Home Screen.
 3. Open it from the new icon and use it only from there. The icon keeps a separate log from Safari.
 
-Each phone has its own log. Save a backup file now and then from the Backup tab, because deleting the icon
+Each phone has its own log. Export now and then from the Backup tab, because deleting the icon
 deletes the log.
 
 ## Change it

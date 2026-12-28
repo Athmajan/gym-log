@@ -44,16 +44,13 @@ const fold = line => {
   }
   return [...out, part].join('\r\n');
 };
+const file = events => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Gym log//EN', 'CALSCALE:GREGORIAN', ...events, 'END:VCALENDAR', ''].map(fold).join('\r\n');
 const utc = d => d.toISOString().replace(/[-:]|\.\d+/g, '');
 
 /** A calendar file with one event for each plan: an hour long, or all day when it has no time. */
 export const ics = (plans, name, now = new Date()) =>
-  [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Gym log//EN',
-    'CALSCALE:GREGORIAN',
-    ...plans.flatMap(p => {
+  file(
+    plans.flatMap(p => {
       const start = local(p.date, p.time || '00:00');
       const day = s => s.replaceAll('-', '');
       return [
@@ -66,11 +63,29 @@ export const ics = (plans, name, now = new Date()) =>
         'END:VEVENT',
       ];
     }),
-    'END:VCALENDAR',
-    '',
-  ]
-    .map(fold)
-    .join('\r\n');
+  );
+
+/** A calendar file with a reminder to export, every Wednesday and Sunday at 20:00 on the phone's own clock. */
+export const reminder = (now = new Date()) => {
+  let day = iso(now);
+  while (![0, 3].includes(local(day).getDay())) day = addDays(day, 1);
+  day = day.replaceAll('-', '');
+  return file([
+    'BEGIN:VEVENT',
+    'UID:export-reminder@gym-log',
+    `DTSTAMP:${utc(now)}`,
+    `DTSTART:${day}T200000`,
+    `DTEND:${day}T201500`,
+    'RRULE:FREQ=WEEKLY;BYDAY=WE,SU',
+    'SUMMARY:Export Gym log results',
+    'BEGIN:VALARM',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:Export Gym log results',
+    'TRIGGER:PT0S',
+    'END:VALARM',
+    'END:VEVENT',
+  ]);
+};
 
 /**
  * A link that runs the "Gym log" shortcut in Apple's Shortcuts app, which adds each plan as an hour-long event.

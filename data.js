@@ -55,6 +55,38 @@ export function clean(o) {
   return out;
 }
 
+/** Everything recorded on a day as one string, to see whether it changed. It is '' when nothing was recorded. */
+export const results = d => {
+  const log = Object.entries(d.log)
+    .map(([e, l]) => [e, full(l), l.note || ''])
+    .filter(([, sets, note]) => sets.length || note)
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  return log.length || d.kg ? JSON.stringify([d.date, d.kg || '', log]) : '';
+};
+
+// Quotes a cell where needed. Text that a spreadsheet would run as a formula gets a ' in front.
+const cell = v => {
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s) && isNaN(s)) s = "'" + s;
+  return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+};
+
+/** All results as a spreadsheet file, oldest first, with a row for each set. */
+export function csv(s) {
+  const rows = [['Date', 'Workout', 'Body weight (kg)', 'Exercise', 'Set', 'Weight (kg)', 'Reps', 'Notes']];
+  for (const d of [...s.days].sort((a, b) => a.date.localeCompare(b.date))) {
+    const day = [d.date, s.workouts.find(w => w.id === d.w)?.name, d.kg], before = rows.length;
+    for (const [e, l] of Object.entries(d.log)) {
+      const sets = full(l), name = s.ex[e]?.name;
+      sets.forEach((q, i) => rows.push([...day, name, i + 1, q[0], q[1], i ? '' : l.note]));
+      if (!sets.length && l.note) rows.push([...day, name, '', '', '', l.note]);
+    }
+    if (rows.length === before) rows.push([...day, '', '', '', '', '']);
+  }
+  // The mark in front tells Excel that the text is UTF-8.
+  return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
 /** Adds what `b` has and `a` lacks. Nothing already in `a` is changed or removed. */
 export function merge(a, b) {
   const known = new Set(Object.keys(a.ex));

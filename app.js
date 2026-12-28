@@ -1,5 +1,5 @@
-import { addDays, addMonths, ics, monthGrid, shortcutLink } from './calendar.js';
-import { clean, empty, full, merge, video } from './data.js';
+import { addDays, addMonths, ics, monthGrid, reminder, shortcutLink } from './calendar.js';
+import { clean, csv, empty, full, merge, results, video } from './data.js';
 import { loadPics, mergePics, pics, setPic, shrink } from './pics.js';
 
 const KEY = 'gymlog-1',
@@ -57,9 +57,37 @@ const setupLink = plans =>
       : ''
     : '';
 const ago = s => Math.round((new Date(today()) - new Date(s)) / 864e5);
-const backupDue = () => {
-  const last = S.days.filter(d => Object.values(d.log).some(l => full(l).length)).length;
-  return last > 2 && (!S.backup || ago(S.backup) > 30);
+// The results in each day when it was last exported, by day id. It belongs to the phone, so it is kept out of the log.
+const EXPORTED = KEY + '-exported';
+const exported = () => {
+  try {
+    return JSON.parse(localStorage.getItem(EXPORTED)) || {};
+  } catch {
+    return {};
+  }
+};
+const markExported = marks => {
+  try {
+    localStorage.setItem(EXPORTED, JSON.stringify({ ...exported(), ...marks }));
+  } catch {}
+};
+const marksOf = days => Object.fromEntries(days.filter(results).map(d => [d.id, results(d)]));
+const unsaved = () => {
+  const was = exported();
+  return S.days.filter(d => results(d) && was[d.id] != results(d));
+};
+// Asks for an export after two new workouts, or once one has waited for three days.
+const exportDue = () => {
+  const days = unsaved();
+  return days.length > 1 || days.some(d => ago(d.date > S.backup ? d.date : S.backup) >= 3);
+};
+const nudge = () => {
+  const n = unsaved().length;
+  return msg
+    ? `<p class="empty" role="status">${esc(msg)}</p>`
+    : exportDue()
+      ? `<section class="empty ask"><h2>Export your results</h2><p>${n} workout day${n == 1 ? ' has' : 's have'} results that are only on this phone. Choose Save to Files, then iCloud Drive.</p><button class="go" data-a="export">Export now</button></section>`
+      : '';
 };
 const go = v => {
   sure = '';
@@ -226,7 +254,7 @@ const P = {
       ask = (v.ask || []).map(id => S.plans.find(p => p.id == id)).filter(Boolean);
     return (
       head('Calendar', 'Past workouts and what you have planned') +
-      `<main>
+      `<main>${nudge()}
 ${ask.length ? `<section class="empty ask"><h2>Add ${ask.length == 1 ? 'it' : `all ${ask.length}`} to Apple Calendar?</h2><p>${ask.length == 1 ? `${esc(W(ask[0].w).name)}, ${fmt(ask[0].date)}${ask[0].time ? ', ' + ask[0].time : ''}.` : `${esc(W(ask[0].w).name)}, every week from ${fmt(ask[0].date)}.`}${oneTap(ask) ? '' : ' Choose Calendar in the list that opens, then Add.'}</p>${addButton(ask)}${setupLink(ask)}<button class="txt" data-a="noask">Not now</button></section>` : ''}
 ${v.note ? `<p class="empty" role="status">${esc(v.note)}</p>` : ''}
 <section><div class="bar"><button class="step" data-a="month:-1" aria-label="Previous month">‹</button><h2 aria-live="polite">${monthName(month)}</h2><button class="step" data-a="month:1" aria-label="Next month">›</button></div>
@@ -300,7 +328,7 @@ ${p ? `<button class="txt" data-a="delplan">${sure == 'delplan' ? 'Tap again to 
     const ws = live();
     return (
       head('Workouts', '', '', barbell) +
-      `<main><section>${
+      `<main>${nudge()}<section>${
         ws.length
           ? `<div class="list">${ws
               .map(w => {
@@ -315,8 +343,7 @@ ${p ? `<button class="txt" data-a="delplan">${sure == 'delplan' ? 'Tap again to 
           : `<div class="empty"><p>Create your first workout, then add exercises to it. If you have a backup file, load it instead.</p></div>`
       }<button class="go ${ws.length ? 'alt' : ''}" data-a="neww">Add a workout</button>${ws.length ? '' : '<button class="go alt" data-a="backup">Load a backup file</button>'}</section>
 ${S.days.length ? `<section><h2>Body weight</h2><div class="list">${row('kg', weights().length ? num(weights().at(-1).v) + ' kg' : 'Weight trend', weights().length ? fmt(weights().at(-1).date) + '. Show the trend' : 'Fill in your weight on a workout day')}</div></section>` : ''}
-${ios && !installed ? `<section class="empty"><h2>Put this on your Home Screen first</h2><ol><li>Tap the Share button in Safari.</li><li>Tap Add to Home Screen.</li><li>Open Gym log from its new icon.</li></ol><p class="soft">The icon keeps its own log, so anything you enter here in Safari won't show up there.</p></section>` : ''}
-${backupDue() ? `<section class="empty"><p>${S.backup ? `Your last backup was ${ago(S.backup)} days ago.` : "You haven't made a backup yet."} Your log is only on this phone.</p><button class="txt" data-a="backup">Make a backup</button></section>` : ''}</main>` +
+${ios && !installed ? `<section class="empty"><h2>Put this on your Home Screen first</h2><ol><li>Tap the Share button in Safari.</li><li>Tap Add to Home Screen.</li><li>Open Gym log from its new icon.</li></ol><p class="soft">The icon keeps its own log, so anything you enter here in Safari won't show up there.</p></section>` : ''}</main>` +
       tabs(0)
     );
   },
@@ -324,7 +351,8 @@ ${backupDue() ? `<section class="empty"><p>${S.backup ? `Your last backup was ${
     return (
       head('Backup', 'Your log is stored only on this phone') +
       `<main><p role="status">${esc(msg)}</p>
-<section><h2>Save a backup</h2><p>Save the file to iCloud Drive or send it to yourself. ${S.backup ? `Last backup: ${fmt(S.backup)}.` : 'No backup made yet.'}</p><button class="go" data-a="export">Save backup file</button></section>
+<section><h2>Export</h2><p>${S.backup ? `Last export: ${fmt(S.backup)}. ` : 'Nothing exported yet. '}${unsaved().length ? `${unsaved().length} workout day${unsaved().length == 1 ? ' is' : 's are'} waiting to be exported.` : S.backup ? 'It has all your results.' : ''}</p><button class="go" data-a="export">Export results and backup</button><p class="soft">Choose Save to Files, then iCloud Drive. You get two files: a CSV with your results to open in Numbers or Excel, and a backup file (.json). Only the backup file can bring everything back into Gym log.</p></section>
+<section><h2>Reminders</h2><p>Gym log reminds you when you open it: after two new workouts, or when one has waited for three days. For a reminder outside the app, add one to Apple Calendar for every Wednesday and Sunday at 20:00.</p><button class="go alt" data-a="remind">Add calendar reminder</button></section>
 <section><h2>Load a file</h2><p>This adds what is missing from this phone. It never changes or removes what you already have.</p><label class="go alt file">Choose a backup file<input type="file" id="file" accept=".json,application/json"></label></section></main>` +
       tabs(2)
     );
@@ -334,7 +362,7 @@ ${backupDue() ? `<section class="empty"><p>${S.backup ? `Your last backup was ${
       ds = daysOf(w.id);
     return (
       head(esc(w.name), ds[0] ? 'Last done ' + fmt(ds[0].date) : 'Not done yet', 'home') +
-      `<main>
+      `<main>${nudge()}
 ${w.ex.length ? `<button class="go" data-a="start:${w.id}">Start today's workout</button>` : ''}
 ${v.edit ? `<label>Workout name<input id="wname" value="${esc(w.name)}" autocomplete="off"></label>` : ''}
 <section><div class="bar"><h2>Exercises</h2><button class="txt" data-a="edit">${v.edit ? 'Done' : 'Edit'}</button></div>
@@ -641,20 +669,36 @@ const A = {
     for (const w of S.workouts) w.ex = w.ex.filter(e => e != id);
     go({ p: 'lib' });
   },
+  // Sharing must start right in the tap, so nothing may be awaited before it.
   async export() {
     const { backup, ...rest } = S,
-      name = `gym-log-${today()}.json`,
-      file = new File([JSON.stringify({ ...rest, backup: today(), pics: Object.fromEntries(pics) }, null, 1)], name, {
-        type: 'application/json',
-      });
+      marks = marksOf(S.days),
+      json = JSON.stringify({ ...rest, backup: today(), pics: Object.fromEntries(pics) }, null, 1),
+      files = [
+        new File([csv(S)], `gym-log-results-${today()}.csv`, { type: 'text/csv' }),
+        new File([json], `gym-log-backup-${today()}.json`, { type: 'application/json' }),
+      ];
+    try {
+      if (navigator.canShare?.({ files })) await navigator.share({ files });
+      else files.forEach(download);
+      markExported(marks);
+      S.backup = today();
+      save();
+      msg = 'Results and backup exported.';
+    } catch (e) {
+      msg = e.name == 'AbortError' ? 'Export cancelled.' : 'The files could not be saved. Please try again.';
+    }
+    if (['home', 'w', 'cal', 'backup'].includes(V.p)) draw();
+  },
+  async remind() {
+    const file = new File([reminder()], 'gym-log-reminder.ics', { type: 'text/calendar' });
     try {
       if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
       else download(file);
-      S.backup = today();
-      save();
-      msg = 'Backup saved.';
+      msg = 'Sent. Check that the reminder shows in your Calendar app.';
     } catch (e) {
-      msg = e.name == 'AbortError' ? 'Backup cancelled.' : 'The backup could not be saved. Please try again.';
+      if (e.name == 'AbortError') return;
+      msg = 'The calendar file could not be opened. Please try again.';
     }
     if (V.p == 'backup') draw();
   },
@@ -727,8 +771,12 @@ app.addEventListener('change', async e => {
       }
       const before = new Map(S.days.map(d => [d.id, JSON.stringify([d.log, d.kg])])),
         x = Object.keys(S.ex).length;
-      S = merge(S, clean(o));
+      const file = clean(o);
+      S = merge(S, file);
       save();
+      // What came from a file is already saved in it.
+      const inFile = marksOf(file.days);
+      markExported(Object.fromEntries(Object.entries(marksOf(S.days)).filter(([id, r]) => inFile[id] == r)));
       const nd = S.days.filter(
           d => (d.kg || Object.values(d.log).some(l => full(l).length)) && before.get(d.id) !== JSON.stringify([d.log, d.kg]),
         ).length,
@@ -831,6 +879,10 @@ try {
   S = empty();
   saveFailed = true;
 }
+try {
+  // Before exports were tracked, the log only knew the date of the last backup.
+  if (S.backup && !localStorage.getItem(EXPORTED)) markExported(marksOf(S.days.filter(d => d.date < S.backup)));
+} catch {}
 try {
   V = JSON.parse(sessionStorage.getItem(KEY + '-view')) || V;
 } catch {}
