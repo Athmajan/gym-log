@@ -155,6 +155,73 @@ test('pictures can be added, kept, backed up and removed', async () => {
   assert.deepEqual([...p.errors, ...q.errors], []);
 });
 
+test('plan, send to the calendar, move, delete, and train', async () => {
+  const p = await open();
+  await p.evaluate(() => {
+    localStorage.setItem('gymlog-1', JSON.stringify({ // a log from before the calendar
+      ex: { row: { name: 'Row', sets: 3 } }, workouts: [{ id: 'a', name: 'Legs', ex: ['row'] }, { id: 'b', name: 'Arms', ex: ['row'] }],
+      days: [{ id: 'd', w: 'a', date: '2026-01-05', log: { row: { sets: [['40', '8']], note: '' } } }],
+    }));
+  });
+  await p.addInitScript(() => {
+    navigator.canShare = () => true;
+    navigator.share = async ({ files }) => { window.sent = { active: navigator.userActivation.isActive, type: files[0].type, text: await files[0].text() }; };
+  });
+  await p.reload();
+  await p.click('text="Calendar"');
+  const iso = n => p.evaluate(n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, n);
+  const plans = () => p.evaluate(() => JSON.parse(localStorage.getItem('gymlog-1')).plans);
+
+  await p.click('text="Plan a workout"');
+  await p.fill('#p-date', '2020-01-01');
+  await p.click('text="Save plan"');
+  assert.match(await p.innerText('#err'), /today or a later/);
+  await p.fill('#p-date', await iso(3));
+  await p.fill('#p-time', '18:00');
+  await p.selectOption('#p-weeks', '4');
+  await p.click('text="Save plan"');
+  await p.waitForSelector('text="Add all 4 to Apple Calendar?"');
+  assert.deepEqual((await plans()).map(x => x.date), [await iso(3), await iso(10), await iso(17), await iso(24)]);
+  await p.click('text="Add to Apple Calendar"');
+  await p.waitForSelector('text=/Check that the workout shows/');
+  const sent = await p.evaluate(() => window.sent);
+  assert.equal(sent.type, 'text/calendar');
+  assert.equal(sent.text.match(/BEGIN:VEVENT/g).length, 4);
+  assert.ok((await plans()).every(x => x.cal));
+
+  await p.click('main .list .row'); // the plan on the chosen day
+  await p.fill('#p-date', await iso(0));
+  await p.click('text="Save plan"');
+  assert.match(await main(p), /Add it to Apple Calendar\?[^]*still has the old one: Legs/);
+  await p.click('text="Not now"');
+
+  await p.click('text="Start Legs"');
+  await p.fill('.set >> nth=1 >> input >> nth=1', '8');
+  await p.click('text="Save workout"');
+  assert.match(await p.innerText('h1'), /Calendar/);
+  assert.match(await main(p), /Trained\. Open/);
+  assert.equal(await p.locator('text="Start Legs"').count(), 0);
+
+  await p.click('section:has-text("Coming up") .row');
+  await p.click('text="Delete this plan"');
+  await p.click('text="Tap again to delete this plan"');
+  assert.match(await main(p), /Delete it in Apple Calendar too/);
+  assert.equal((await plans()).length, 3);
+  assert.deepEqual(p.errors, []);
+});
+
+test('saving a past workout with no results keeps it', async () => {
+  const p = await open();
+  await p.evaluate(() => localStorage.setItem('gymlog-1', JSON.stringify({
+    ex: {}, workouts: [{ id: 'a', name: 'A', ex: [] }], days: [{ id: 'd', w: 'a', date: '2026-01-05', log: {} }],
+  })));
+  await p.reload();
+  await p.click('text="A"');
+  await p.click('[data-a="d:d"]');
+  await p.click('text="Save workout"');
+  assert.match(await main(p), /No results recorded/);
+});
+
 test('opens without a connection', async () => {
   const p = await open();
   await p.evaluate(() => navigator.serviceWorker.ready);

@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { addDays, addMonths, ics, monthGrid } from '../calendar.js';
 import { clean, merge, video } from '../data.js';
 
 const log = () => ({
   ex: { row: { name: 'Row', sets: 3, reps: '6-10', note: '', rest: '2 min', yt: '' } },
   workouts: [{ id: 'a', name: 'A', ex: ['row'] }],
   days: [{ id: 'd', w: 'a', date: '2026-12-24', log: { row: { sets: [['42', '8']], note: '' } } }],
+  plans: [{ id: 'p', w: 'a', date: '2027-01-07', time: '18:00' }],
   backup: '',
 });
 
@@ -19,6 +21,39 @@ test('clean refuses damaged or hostile files', () => {
   assert.throws(() => clean(change(o => (o.workouts[0].id = '"><img src=x>'))));
   assert.throws(() => clean(JSON.parse('{"ex":{"__proto__":{"name":"x"}},"workouts":[],"days":[]}')));
   assert.throws(() => clean({ ex: { constructor: { name: 'x' } }, workouts: [], days: [] }));
+});
+
+test('clean accepts a log from before the calendar, and refuses bad plans', () => {
+  const { plans, ...old } = log();
+  assert.deepEqual(clean(old), { ...old, plans: [] });
+  for (const bad of [{ time: '25:00' }, { date: 'x' }, { w: 'nope' }, { id: '"' }]) assert.throws(() => clean({ ...log(), plans: [{ ...plans[0], ...bad }] }));
+});
+
+test('merge keeps plans on the phone and adds new ones', () => {
+  const file = log();
+  file.plans = [{ ...file.plans[0], time: '07:00' }, { id: 'q', w: 'a', date: '2027-01-14', time: '' }];
+  assert.deepEqual(merge(log(), file).plans.map(p => p.id + p.time), ['p18:00', 'q']);
+});
+
+test('calendar dates', () => {
+  assert.equal(addDays('2026-12-28', 7), '2027-01-04');
+  assert.equal(addDays('2027-03-27', 1), '2027-03-28'); // clocks change
+  assert.equal(addMonths('2026-12', 1), '2027-01');
+  const g = monthGrid('2027-02'); // starts on a Monday
+  assert.equal(g[0], '2027-02-01');
+  assert.equal(g.length, 28);
+  assert.equal(monthGrid('2026-12').indexOf('2026-12-01'), 1); // a Tuesday
+});
+
+test('calendar file', () => {
+  const t = ics([{ id: 'p', date: '2027-01-07', time: '18:00' }, { id: 'q', date: '2026-12-31', time: '' }], () => 'Legs, arms; ' + 'ä'.repeat(60), new Date(0));
+  const start = new Date(2027, 0, 7, 18).toISOString().replace(/[-:]|\.\d+/g, '');
+  assert.ok(t.includes(`DTSTART:${start}\r\n`));
+  assert.ok(t.includes('DTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101'));
+  assert.ok(t.includes('SUMMARY:Legs\\, arms\\; '));
+  assert.ok(t.split('\r\n').every(l => Buffer.byteLength(l) <= 75));
+  assert.ok(t.replace(/\r\n /g, '').includes('ä'.repeat(60)));
+  assert.equal(new Set(t.match(/UID:.*/g)).size, 2);
 });
 
 test('merge adds what is missing and never changes what is there', () => {

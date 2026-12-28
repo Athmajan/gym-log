@@ -3,11 +3,14 @@
 // { ex: {id: {name, sets, reps, note, rest, yt, gone?}},
 //   workouts: [{id, name, ex: [exercise ids], gone?}],
 //   days: [{id, w: workout id, date: 'YYYY-MM-DD', old?, log: {exercise id: {sets: [[kg, reps]], note}}}],
+//   plans: [{id, w: workout id, date, time: 'HH:MM' or '', cal?: handed to Apple Calendar}],
 //   backup: date of the last backup }
 //
 // Deleted exercises and workouts are only marked `gone`, so earlier results stay readable.
 
-export const empty = () => ({ ex: {}, workouts: [], days: [], backup: '' });
+import { okTime } from './calendar.js';
+
+export const empty = () => ({ ex: {}, workouts: [], days: [], plans: [], backup: '' });
 
 export const full = l => (l?.sets || []).filter(s => s[0] !== '' || s[1] !== '');
 
@@ -42,6 +45,12 @@ export function clean(o) {
     }
     out.days.push({ id: d.id, w: d.w, date: d.date, log, ...(d.old && { old: 1 }) });
   }
+  // Logs from before the calendar have no plans.
+  if (o.plans !== undefined && !Array.isArray(o.plans)) bad();
+  for (const p of o.plans ?? []) {
+    if (!plain(p) || !okId(p.id) || !okDate(p.date) || !okTime(p.time) || !out.workouts.some(w => w.id === p.w)) bad();
+    out.plans.push({ id: p.id, w: p.w, date: p.date, time: p.time, ...(p.cal && { cal: 1 }) });
+  }
   if (okDate(o.backup)) out.backup = o.backup;
   return out;
 }
@@ -64,6 +73,7 @@ export function merge(a, b) {
     if (!d.old) delete mine.old;
     for (const [e, l] of Object.entries(d.log)) if (!full(mine.log[e]).length && !mine.log[e]?.note) mine.log[e] = l;
   }
+  for (const p of b.plans) if (!a.plans.some(x => x.id === p.id)) a.plans.push(p);
   return a;
 }
 

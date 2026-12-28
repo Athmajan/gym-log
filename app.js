@@ -1,3 +1,4 @@
+import { addDays, addMonths, ics, monthGrid } from './calendar.js';
 import { clean, empty, full, merge, video } from './data.js';
 import { loadPics, mergePics, pics, setPic, shrink } from './pics.js';
 
@@ -75,7 +76,7 @@ const barbell = `<svg viewBox="0 0 440 120" aria-hidden="true"><path d="M0 57h44
 const head = (t, sub, back, extra = '') =>
   `<header>${back ? `<button class="back" data-a="${back}">‹ Back</button>` : ''}${extra}<h1>${t}</h1>${sub ? `<p>${sub}</p>` : ''}</header>`;
 const tabs = c =>
-  `<nav aria-label="Main"><button data-a="home" ${c == 0 ? 'aria-current="page"' : ''}>Workouts</button><button data-a="lib" ${c == 1 ? 'aria-current="page"' : ''}>Exercises</button><button data-a="backup" ${c == 2 ? 'aria-current="page"' : ''}>Backup</button></nav>`;
+  `<nav aria-label="Main"><button data-a="home" ${c == 0 ? 'aria-current="page"' : ''}>Workouts</button><button data-a="cal" ${c == 3 ? 'aria-current="page"' : ''}>Calendar</button><button data-a="lib" ${c == 1 ? 'aria-current="page"' : ''}>Exercises</button><button data-a="backup" ${c == 2 ? 'aria-current="page"' : ''}>Backup</button></nav>`;
 const target = x =>
   `<dl class="target"><div><dt>Sets</dt><dd>${esc(x.sets)}</dd></div><div><dt>Reps</dt><dd>${esc(x.reps)}</dd></div><div><dt>Rest</dt><dd>${esc(x.rest || '–')}</dd></div></dl>${x.note ? `<p>${esc(x.note)}</p>` : ''}`;
 const thumb = id => (pics.has(id) ? `<img class="thumb" src="${pics.get(id)}" alt="">` : '');
@@ -182,7 +183,78 @@ const chart = () => {
   };
 };
 addEventListener('resize', () => chart());
+// A plan is done once that workout has a day on its date.
+const isDone = p => S.days.some(d => d.w == p.w && d.date == p.date);
+const openPlans = () => S.plans.filter(p => !isDone(p) && !W(p.w).gone).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+const planRow = p =>
+  row(
+    'plan:' + p.id,
+    esc(W(p.w).name),
+    `${fmt(p.date)}${p.time ? ', ' + p.time : ''}${p.date < today() ? '. Planned, not logged' : p.cal ? '. Sent to Apple Calendar' : ''}`,
+  );
+const monthName = m => new Date(m + '-01T12:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 const P = {
+  cal(v) {
+    const now = today(),
+      month = v.m || now.slice(0, 7),
+      day = v.day || now,
+      plans = openPlans(),
+      done = S.days.filter(d => d.date == day),
+      due = plans.filter(p => p.date == day),
+      next = plans.filter(p => p.date >= now && p.date != day),
+      ask = (v.ask || []).map(id => S.plans.find(p => p.id == id)).filter(Boolean);
+    return (
+      head('Calendar', 'Past workouts and what you have planned') +
+      `<main>
+${ask.length ? `<section class="empty ask"><h2>Add ${ask.length == 1 ? 'it' : `all ${ask.length}`} to Apple Calendar?</h2><p>${ask.length == 1 ? `${esc(W(ask[0].w).name)}, ${fmt(ask[0].date)}${ask[0].time ? ', ' + ask[0].time : ''}.` : `${esc(W(ask[0].w).name)}, every week from ${fmt(ask[0].date)}.`} Choose Calendar in the list that opens, then Add.</p><button class="go" data-a="send">Add to Apple Calendar</button><button class="txt" data-a="noask">Not now</button></section>` : ''}
+${v.note ? `<p class="empty" role="status">${esc(v.note)}</p>` : ''}
+<section><div class="bar"><button class="step" data-a="month:-1" aria-label="Previous month">‹</button><h2 aria-live="polite">${monthName(month)}</h2><button class="step" data-a="month:1" aria-label="Next month">›</button></div>
+<div class="month">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<span class="soft">${d}</span>`).join('')}${monthGrid(
+        month,
+      )
+        .map(d => {
+          if (!d) return '<span></span>';
+          const was = S.days.some(x => x.date == d),
+            will = plans.some(p => p.date == d);
+          return `<button data-a="pickday:${d}" class="${was ? 'was' : will ? 'will' : ''}" ${d == day ? 'aria-pressed="true"' : ''} ${d == now ? 'aria-current="date"' : ''} aria-label="${fmt(d)}${was ? ', trained' : ''}${will ? ', planned' : ''}">${+d.slice(8)}</button>`;
+        })
+        .join('')}</div>
+<p class="soft key"><i class="was"></i> Trained <i class="will"></i> Planned</p></section>
+<section><h2>${day == now ? 'Today' : fmt(day)}</h2>${done.length || due.length ? `<div class="list">${done.map(d => row('d:' + d.id, esc(W(d.w).name), 'Trained. Open to see the results')).join('')}${due.map(planRow).join('')}</div>` : `<p class="soft">${day < now ? 'No workout on this day.' : 'Nothing planned.'}</p>`}
+${day == now ? [...new Set(due.map(p => p.w))].map(w => `<button class="go" data-a="start:${w}">Start ${esc(W(w).name)}</button>`).join('') : ''}
+${day >= now ? (live().length ? `<button class="go ${day == now && due.length ? 'alt' : ''}" data-a="newplan:${day}">Plan a workout</button>` : '<p class="soft">Create a workout first, then plan it here.</p>') : ''}</section>
+${next.length ? `<section><h2>Coming up</h2><div class="list">${next.slice(0, 8).map(planRow).join('')}</div></section>` : ''}</main>` +
+      tabs(3)
+    );
+  },
+  fp(v) {
+    const p = S.plans.find(p => p.id == v.id),
+      f = v.f || p || { w: live()[0].id, date: v.day, time: S.plans.at(-1)?.time ?? '', weeks: '1' };
+    return (
+      head(p ? 'Planned workout' : 'Plan a workout', '', 'from') +
+      `<main><form id="fp" novalidate>
+<label>Workout<select id="p-w">${live()
+        .map(w => `<option value="${w.id}" ${w.id == f.w ? 'selected' : ''}>${esc(w.name)}</option>`)
+        .join('')}</select></label>
+<label>Date<input type="date" id="p-date" value="${esc(f.date)}"></label>
+<label>Time<span class="soft">Leave it empty for the whole day</span><input type="time" id="p-time" value="${esc(f.time)}"></label>
+${
+  p
+    ? ''
+    : `<label>Repeat<select id="p-weeks">${[
+        ['1', 'Just once'],
+        ['4', 'Every week, 4 times'],
+        ['8', 'Every week, 8 times'],
+        ['12', 'Every week, 12 times'],
+      ]
+        .map(([n, t]) => `<option value="${n}" ${n == f.weeks ? 'selected' : ''}>${t}</option>`)
+        .join('')}</select></label>`
+}
+<p class="err" id="err" role="alert"></p><button class="go">Save plan</button></form>
+${p && p.date >= today() ? `<button class="go alt" data-a="sendone">Add to Apple Calendar</button>` : ''}
+${p ? `<button class="txt" data-a="delplan">${sure == 'delplan' ? 'Tap again to delete this plan' : 'Delete this plan'}</button>` : ''}</main>`
+    );
+  },
   home() {
     const ws = live();
     return (
@@ -242,7 +314,11 @@ ${
     ? `<section><h2>Previous days</h2><div class="list">${ds
         .map(d => {
           const n = Object.values(d.log).reduce((t, l) => t + full(l).length, 0);
-          return row('d:' + d.id, fmt(d.date), n ? n + ' sets logged' : d.old ? 'Results not copied yet' : d.date < today() ? 'No results recorded' : 'Nothing logged yet');
+          return row(
+            'd:' + d.id,
+            fmt(d.date),
+            n ? n + ' sets logged' : d.old ? 'Results not copied yet' : d.date < today() ? 'No results recorded' : 'Nothing logged yet',
+          );
         })
         .join('')}</div></section>`
     : ''
@@ -264,7 +340,7 @@ ${
       w = W(d.w);
     const ids = [...new Set([...w.ex, ...Object.keys(d.log)])].filter(e => S.ex[e]);
     return (
-      head(d.date == today() ? "Today's workout" : fmt(d.date), esc(w.name), 'w:' + w.id) +
+      head(d.date == today() ? "Today's workout" : fmt(d.date), esc(w.name), v.from ? 'from' : 'w:' + w.id) +
       `<main>
 <label>Date<input type="date" id="date" value="${d.date}"></label>
 ${ids
@@ -359,9 +435,45 @@ const A = {
   home: () => go({ p: 'home' }),
   backup: () => go({ p: 'backup' }),
   lib: () => go({ p: 'lib' }),
+  cal: () => go({ p: 'cal' }),
+  month(n) {
+    V.m = addMonths(V.m || today().slice(0, 7), +n);
+    save();
+    draw();
+    app.querySelector(`[data-a="month:${n}"]`)?.focus();
+  },
+  pickday(day) {
+    Object.assign(V, { day, m: day.slice(0, 7), note: '' });
+    save();
+    draw();
+    app.querySelector(`[data-a="pickday:${day}"]`)?.focus();
+  },
+  newplan: day => go({ p: 'fp', day, from: { ...V, ask: undefined, note: '' } }),
+  plan: id => go({ p: 'fp', id, from: { ...V, ask: undefined, note: '' } }),
+  noask() {
+    V.ask = undefined;
+    save();
+    draw();
+  },
+  send: () => share(V.ask),
+  sendone: () => share([V.id]),
+  delplan() {
+    if (sure != 'delplan') {
+      sure = 'delplan';
+      return draw();
+    }
+    const p = S.plans.find(p => p.id == V.id);
+    S.plans = S.plans.filter(x => x != p);
+    go({
+      ...V.from,
+      note: p.cal
+        ? `Plan deleted here. Delete it in Apple Calendar too: ${W(p.w).name}, ${fmt(p.date)}${p.time ? ', ' + p.time : ''}.`
+        : 'Plan deleted.',
+    });
+  },
   neww: () => go({ p: 'fw' }),
   w: id => go({ p: 'w', id }),
-  d: id => go({ p: 'd', id }),
+  d: id => go({ p: 'd', id, from: V.p == 'cal' ? V : undefined }),
   x: id => go({ p: 'x', id, from: V }),
   from: () => go(V.from || { p: 'home' }),
   start(w) {
@@ -370,7 +482,7 @@ const A = {
       d = { id: uid(), w, date: today(), log: {} };
       S.days.push(d);
     }
-    go({ p: 'd', id: d.id });
+    A.d(d.id);
   },
   edit() {
     V.edit = !V.edit;
@@ -424,8 +536,9 @@ const A = {
   },
   done() {
     const d = D(V.id);
-    if (!d.old && !Object.values(d.log).some(l => full(l).length || l.note)) S.days = S.days.filter(x => x != d);
-    go({ p: 'w', id: d.w });
+    // A past day can be empty on purpose: trained, but no results written down.
+    if (d.date == today() && !Object.values(d.log).some(l => full(l).length || l.note)) S.days = S.days.filter(x => x != d);
+    go(V.from || { p: 'w', id: d.w });
   },
   deld() {
     if (sure != 'deld') {
@@ -434,7 +547,7 @@ const A = {
     }
     const d = D(V.id);
     S.days = S.days.filter(x => x != d);
-    go({ p: 'w', id: d.w });
+    go(V.from || { p: 'w', id: d.w });
   },
   delw() {
     if (sure != 'delw') {
@@ -442,6 +555,7 @@ const A = {
       return draw();
     }
     W(V.id).gone = 1;
+    S.plans = S.plans.filter(p => p.w != V.id);
     go({ p: 'home' });
   },
   delx() {
@@ -458,16 +572,12 @@ const A = {
   async export() {
     const { backup, ...rest } = S,
       name = `gym-log-${today()}.json`,
-      file = new File([JSON.stringify({ ...rest, backup: today(), pics: Object.fromEntries(pics) }, null, 1)], name, { type: 'application/json' });
+      file = new File([JSON.stringify({ ...rest, backup: today(), pics: Object.fromEntries(pics) }, null, 1)], name, {
+        type: 'application/json',
+      });
     try {
       if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
-      else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(file);
-        a.download = name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
-      }
+      else download(file);
       S.backup = today();
       save();
       msg = 'Backup saved.';
@@ -476,6 +586,33 @@ const A = {
     }
     if (V.p == 'backup') draw();
   },
+};
+// Hands plans to iOS as a calendar file. A web app cannot write to Apple Calendar itself, or change
+// an event there later. Sharing must start right in the tap, so nothing may be awaited before it.
+const download = file => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+};
+const share = async ids => {
+  const plans = S.plans.filter(p => ids.includes(p.id)),
+    file = new File([ics(plans, p => W(p.w).name)], 'workout.ics', { type: 'text/calendar' });
+  let note = '';
+  try {
+    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'Workout' });
+    else {
+      download(file);
+      note = 'Calendar file saved. Open it to add the workout to your calendar.';
+    }
+    for (const p of plans) p.cal = 1;
+    note ||= 'Sent. Check that the workout shows in your Calendar app.';
+  } catch (e) {
+    if (e.name == 'AbortError') return;
+    note = 'The calendar file could not be opened. Please try again.';
+  }
+  go({ ...(V.p == 'fp' ? V.from : V), p: 'cal', ask: undefined, note });
 };
 app.addEventListener('click', e => {
   const b = e.target.closest('[data-a]');
@@ -494,6 +631,7 @@ app.addEventListener('input', e => {
     if (t.value.trim()) W(v.id).name = t.value.trim();
   } else if (v.p == 'fx') v.f = read();
   else if (v.p == 'fw') v.t = t.value;
+  else if (v.p == 'fp') v.f = readPlan();
   save();
 });
 app.addEventListener('change', async e => {
@@ -539,6 +677,7 @@ app.addEventListener('change', async e => {
     draw();
   }
 });
+const readPlan = () => Object.fromEntries(['w', 'date', 'time', 'weeks'].map(k => [k, document.getElementById('p-' + k)?.value ?? '']));
 const val = i => document.getElementById('f-' + i).value.trim();
 const read = () => Object.fromEntries(['name', 'yt', 'sets', 'reps', 'rest', 'note'].map(k => [k, val(k)]));
 app.addEventListener('submit', async e => {
@@ -551,6 +690,24 @@ app.addEventListener('submit', async e => {
     const id = uid();
     S.workouts.push({ id, name, ex: [] });
     return go({ p: 'w', id });
+  }
+  if (e.target.id == 'fp') {
+    const { weeks, ...f } = readPlan(),
+      old = S.plans.find(p => p.id == v.id);
+    if (!f.date) return err('Choose a date.');
+    if (f.date < today()) return err('Choose today or a later date.');
+    const back = { p: 'cal', m: f.date.slice(0, 7), day: f.date };
+    if (!old) {
+      const add = Array.from({ length: +weeks || 1 }, (_, i) => ({ id: uid(), ...f, date: addDays(f.date, 7 * i) }));
+      S.plans.push(...add);
+      return go({ ...back, ask: add.map(p => p.id) });
+    }
+    if (old.w == f.w && old.date == f.date && old.time == f.time) return go(back);
+    const note = old.cal
+      ? `Apple Calendar still has the old one: ${W(old.w).name}, ${fmt(old.date)}${old.time ? ', ' + old.time : ''}. Delete it there.`
+      : '';
+    delete Object.assign(old, f).cal;
+    return go({ ...back, ask: [old.id], note });
   }
   const f = read();
   if (!f.name) return err('Give the exercise a name.');
@@ -616,4 +773,15 @@ loadPics()
   .then(() => pics.size && draw())
   .catch(() => {});
 nav.storage?.persist?.();
-nav.serviceWorker?.register('sw.js');
+// Look for a new version each time the app comes back, and offer it once it is on the phone.
+if (nav.serviceWorker) {
+  let running = !!nav.serviceWorker.controller;
+  nav.serviceWorker.addEventListener('controllerchange', () => {
+    document.getElementById('update').hidden = !running;
+    running = true;
+  });
+  document.getElementById('update').addEventListener('click', () => location.reload());
+  nav.serviceWorker.register('sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => document.hidden || reg.update().catch(() => {}));
+  });
+}

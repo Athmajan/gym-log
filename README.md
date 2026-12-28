@@ -16,11 +16,14 @@ deletes the log.
 
 There is no build step. `npm start` serves the app at http://localhost:8000.
 
-- `app.js` draws the screens, `data.js` checks and merges logs, `pics.js` keeps the exercise
+- `app.js` draws the screens, `data.js` checks and merges logs, `calendar.js` works out dates and makes calendar files, `pics.js` keeps the exercise
   pictures, `app.css` is the look.
 - `sw.js` keeps the app working offline. After any change run `npm run version`, or phones keep the old version.
 - `npm install && npm test` runs the tests. Set `CHROME` to a Chrome path to use that browser.
 
-A phone downloads an update in the background and shows it the next time the app is closed and reopened.
+A phone looks for an update each time the app opens, downloads it in the background and then offers it with a button.
+
+Planned workouts reach Apple Calendar as a calendar file through the share sheet. The app cannot change or
+remove an event after that, so it tells you when one needs deleting there.
 
 Fonts: Barlow, under the SIL Open Font License in `fonts/LICENSE`.

@@ -1,11 +1,12 @@
 // Keeps the whole app on the phone, so it opens without a connection.
 // VERSION is written by tools/version.mjs. A new value makes phones fetch the new files.
-const VERSION = '942d2026d9';
+const VERSION = '39596e939f';
 const CACHE = 'gymlog-' + VERSION;
 const FILES = [
   './',
   'app.css',
   'app.js',
+  'calendar.js',
   'data.js',
   'pics.js',
   'manifest.webmanifest',
@@ -20,7 +21,13 @@ const FILES = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
+  e.waitUntil(
+    caches
+      .open(CACHE)
+      .then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))
+      // An open page already has all its code, so the new version can take over for the next load.
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', e => {

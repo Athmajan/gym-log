@@ -377,7 +377,7 @@ nav {
   background: var(--bg);
   border-top: 1px solid var(--line);
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   padding-bottom: env(safe-area-inset-bottom);
 }
 nav button {
@@ -446,4 +446,79 @@ ol {
   align-items: center;
   min-height: 44px;
   overflow: hidden;
+}
+.step {
+  width: 48px;
+  text-align: center;
+  font-size: 28px;
+  color: var(--redink);
+}
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+.month button {
+  text-align: center;
+  border-radius: 10px;
+  min-height: 46px;
+  font-weight: 500;
+}
+.month [aria-current] {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.month .was {
+  background: var(--red);
+  color: #fff;
+}
+.month .will {
+  box-shadow: inset 0 0 0 2px var(--blue);
+  color: var(--blue);
+}
+.month [aria-pressed] {
+  outline: 3px solid var(--ink);
+  outline-offset: 1px;
+}
+.key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.key i {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+}
+.key .was {
+  background: var(--red);
+}
+.key .will {
+  box-shadow: inset 0 0 0 2px var(--blue);
+  margin-inline-start: 12px;
+}
+.ask {
+  display: grid;
+  gap: 12px;
+}
+.ask .txt {
+  text-align: center;
+}
+#update {
+  position: fixed;
+  inset-inline: 16px;
+  bottom: calc(74px + env(safe-area-inset-bottom));
+  max-width: 448px;
+  margin: auto;
+  background: var(--ink);
+  color: var(--bg);
+  text-align: center;
+  font-weight: 600;
+  min-height: 52px;
+  border-radius: 10px;
+}
+#update[hidden] {
+  display: none;
 }
