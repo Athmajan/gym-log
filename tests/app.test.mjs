@@ -1,0 +1,121 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname } from 'node:path';
+import { chromium } from 'playwright';
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+let server, browser, url;
+
+before(async () => {
+  // Served from a subfolder, as GitHub Pages does.
+  server = createServer(async (q, s) => {
+    const p = new URL(q.url, 'http://x').pathname.replace(/^\/gym-log\//, '') || 'index.html';
+    try {
+      const body = await readFile(new URL('../' + p, import.meta.url));
+      s.writeHead(200, { 'content-type': types[extname(p)] || 'text/plain' }).end(body);
+    } catch { s.writeHead(404).end(); }
+  });
+  await new Promise(r => server.listen(0, r));
+  url = `http://localhost:${server.address().port}/gym-log/`;
+  browser = await chromium.launch({ executablePath: process.env.CHROME });
+});
+after(async () => { await browser.close(); server.closeAllConnections(); server.close(); });
+
+const open = async () => {
+  const context = await browser.newContext({ viewport: { width: 375, height: 667 }, acceptDownloads: true });
+  await context.route(/youtube-nocookie/, r => r.fulfill({ body: 'video', contentType: 'text/html' }));
+  const page = await context.newPage();
+  page.errors = [];
+  page.on('pageerror', e => page.errors.push(String(e)));
+  page.on('console', m => m.type() === 'error' && page.errors.push(m.text()));
+  await page.goto(url);
+  return page;
+};
+const main = p => p.innerText('main');
+
+test('create, log, look back, back up and restore', async () => {
+  const p = await open();
+  await p.click('text="Add a workout"');
+  await p.fill('#f-wn', 'Upper <b>body');
+  await p.click('text="Create workout"');
+  await p.click('text="Add an exercise"');
+  await p.click('text="Create a new exercise"');
+  await p.fill('#f-name', 'Row');
+  await p.fill('#f-yt', 'https://example.com');
+  await p.click('text="Save exercise"');
+  assert.match(await p.innerText('#err'), /YouTube/);
+  await p.fill('#f-yt', 'https://youtu.be/dQw4w9WgXcQ');
+  await p.click('text="Save exercise"');
+  assert.match(await p.innerText('h1'), /Upper <b>body/);
+
+  const log = async (kg, date) => {
+    await p.click(`text="Start today's workout"`);
+    await p.fill('.set >> nth=1 >> input >> nth=0', kg);
+    await p.fill('.set >> nth=1 >> input >> nth=1', '8');
+    if (date) { await p.fill('#date', date); await p.dispatchEvent('#date', 'change'); }
+    await p.reload(); // nothing typed is lost when iOS closes the app
+    assert.equal(await p.inputValue('.set >> nth=1 >> input >> nth=0'), kg.replace(',', '.'));
+  };
+  await log('40', '2026-01-05');
+  await p.click('text="Save workout"');
+  await log('42,5');
+  assert.match(await main(p), /40 × 8/);
+  await p.click('text="Save workout"');
+  assert.match(await main(p), /1 sets? logged/);
+
+  await p.click('[data-a^="x:"]');
+  assert.equal(await p.locator('iframe.video').count(), 1);
+  assert.match(await p.innerText('#now'), /42.5 kg/);
+  assert.equal(await p.locator('#chart circle').count(), 2);
+  const frame = await p.locator('iframe.video').elementHandle();
+  await p.click('text="Total lifted"');
+  assert.match(await p.innerText('#now'), /340 kg/);
+  assert.equal(await frame.evaluate(f => f.isConnected), true); // the video keeps playing
+
+  await p.click('text="Backup"');
+  const [file] = await Promise.all([p.waitForEvent('download'), p.click('text="Save backup file"')]);
+  await p.waitForSelector('text="Backup saved."');
+  const q = await open();
+  await q.click('text="Load a backup file"');
+  await q.setInputFiles('#file', await file.path());
+  await q.waitForSelector('text="Loaded. Added 1 exercise and 2 workout days."');
+  await q.setInputFiles('#file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('no') });
+  await q.waitForSelector('text="This is not a Gym log backup."');
+  await q.click('text="Exercises"');
+  assert.match(await main(q), /Row/);
+  assert.deepEqual([...p.errors, ...q.errors], []);
+});
+
+test('deleting an exercise keeps its past results', async () => {
+  const p = await open();
+  await p.evaluate(() => localStorage.setItem('gymlog-1', JSON.stringify({
+    ex: { row: { name: 'Row', sets: 3 } }, workouts: [{ id: 'a', name: 'A', ex: ['row'] }],
+    days: [{ id: 'd', w: 'a', date: '2026-01-05', log: { row: { sets: [['40', '8']], note: '' } } }],
+  })));
+  await p.reload();
+  await p.click('text="Exercises"');
+  await p.click('text="Row"');
+  await p.click('text="Edit exercise"');
+  await p.click('text="Delete exercise"');
+  await p.click('[data-a="delx"]');
+  assert.match(await main(p), /No exercises yet/);
+  await p.click('text="Workouts"');
+  await p.click('text="A"');
+  await p.click('[data-a="d:d"]');
+  assert.match(await main(p), /Row/);
+  assert.equal(await p.inputValue('.set >> nth=1 >> input >> nth=0'), '40');
+  assert.deepEqual(p.errors, []);
+});
+
+test('opens without a connection', async () => {
+  const p = await open();
+  await p.evaluate(() => navigator.serviceWorker.ready);
+  await p.reload();
+  await p.context().setOffline(true);
+  await p.reload();
+  assert.match(await p.innerText('h1'), /Workouts/);
+  assert.equal(await p.evaluate(() => document.fonts.load('16px Barlow').then(f => f.length)), 1);
+  assert.deepEqual(p.errors, []);
+});

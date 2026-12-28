@@ -1,0 +1,75 @@
+// The log itself: its shape, checks on files that come from outside, and merging a backup.
+//
+// { ex: {id: {name, sets, reps, note, rest, yt, gone?}},
+//   workouts: [{id, name, ex: [exercise ids], gone?}],
+//   days: [{id, w: workout id, date: 'YYYY-MM-DD', old?, log: {exercise id: {sets: [[kg, reps]], note}}}],
+//   backup: date of the last backup }
+//
+// Deleted exercises and workouts are only marked `gone`, so earlier results stay readable.
+
+export const empty = () => ({ ex: {}, workouts: [], days: [], backup: '' });
+
+export const full = l => (l?.sets || []).filter(s => s[0] !== '' || s[1] !== '');
+
+const plain = o => o !== null && typeof o === 'object' && !Array.isArray(o);
+const okId = k => typeof k === 'string' && /^[a-z][\w-]{0,39}$/i.test(k) && !(k in {});
+const text = (v, max = 300) => String(v ?? '').slice(0, max);
+const okDate = s => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + 'T00:00:00Z');
+  return !isNaN(d) && d.toISOString().slice(0, 10) === s;
+};
+
+/** Returns a clean copy of an untrusted log, or throws an Error with a message for the user. */
+export function clean(o) {
+  if (!plain(o) || !plain(o.ex) || !Array.isArray(o.workouts) || !Array.isArray(o.days)) throw new Error('This is not a Gym log backup.');
+  const bad = () => { throw new Error('This backup is damaged, so nothing was changed.'); };
+  const out = empty();
+  for (const [k, x] of Object.entries(o.ex)) {
+    if (!okId(k) || !plain(x)) bad();
+    out.ex[k] = { name: text(x.name) || 'Unnamed exercise', sets: Math.min(20, Math.max(1, Math.round(+x.sets) || 1)), reps: text(x.reps, 30), note: text(x.note), rest: text(x.rest, 30), yt: text(x.yt), ...(x.gone && { gone: 1 }) };
+  }
+  for (const w of o.workouts) {
+    if (!plain(w) || !okId(w.id) || !Array.isArray(w.ex)) bad();
+    out.workouts.push({ id: w.id, name: text(w.name) || 'Unnamed workout', ex: [...new Set(w.ex)].filter(e => Object.hasOwn(out.ex, e)), ...(w.gone && { gone: 1 }) });
+  }
+  for (const d of o.days) {
+    if (!plain(d) || !okId(d.id) || !okDate(d.date) || !plain(d.log) || !out.workouts.some(w => w.id === d.w)) bad();
+    const log = {};
+    for (const [e, l] of Object.entries(d.log)) {
+      if (!Object.hasOwn(out.ex, e) || !plain(l) || !Array.isArray(l.sets)) bad();
+      log[e] = { sets: l.sets.slice(0, 50).map(s => Array.isArray(s) ? [text(s[0], 10), text(s[1], 10)] : bad()), note: text(l.note, 1000) };
+    }
+    out.days.push({ id: d.id, w: d.w, date: d.date, log, ...(d.old && { old: 1 }) });
+  }
+  if (okDate(o.backup)) out.backup = o.backup;
+  return out;
+}
+
+/** Adds what `b` has and `a` lacks. Nothing already in `a` is changed or removed. */
+export function merge(a, b) {
+  const known = new Set(Object.keys(a.ex));
+  for (const [k, x] of Object.entries(b.ex)) a.ex[k] ??= x;
+  for (const w of b.workouts) {
+    const mine = a.workouts.find(x => x.id === w.id);
+    if (!mine) a.workouts.push(w);
+    else mine.ex.push(...w.ex.filter(e => !known.has(e) && !mine.ex.includes(e)));
+  }
+  for (const d of b.days) {
+    const mine = a.days.find(x => x.id === d.id);
+    if (!mine) { a.days.push(d); continue; }
+    for (const [e, l] of Object.entries(d.log)) if (!full(mine.log[e]).length && !mine.log[e]?.note) mine.log[e] = l;
+  }
+  return a;
+}
+
+/** The id and start time of a YouTube link, or null when it is not one. */
+export function video(link) {
+  let u;
+  try { u = new URL(/^https?:/i.test(link) ? link : 'https://' + link); } catch { return null; }
+  const host = u.hostname.replace(/^(www|m|music)\./, ''), parts = u.pathname.split('/');
+  const id = host === 'youtu.be' ? parts[1] : host !== 'youtube.com' ? '' : parts[1] === 'watch' ? u.searchParams.get('v') : ['shorts', 'embed', 'live'].includes(parts[1]) ? parts[2] : '';
+  if (!/^[\w-]{11}$/.test(id || '')) return null;
+  const t = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(u.searchParams.get('t') || u.searchParams.get('start') || '') || [];
+  return { id, start: (+t[1] || 0) * 3600 + (+t[2] || 0) * 60 + (+t[3] || 0) };
+}

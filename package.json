@@ -1,0 +1,13 @@
+{
+  "name": "gym-log",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "version": "node tools/version.mjs",
+    "test": "node tools/version.mjs --check && node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}
