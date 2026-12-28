@@ -2,7 +2,7 @@
 //
 // { ex: {id: {name, sets, reps, note, rest, yt, gone?}},
 //   workouts: [{id, name, ex: [exercise ids], gone?}],
-//   days: [{id, w: workout id, date: 'YYYY-MM-DD', old?, log: {exercise id: {sets: [[kg, reps]], note}}}],
+//   days: [{id, w: workout id, date: 'YYYY-MM-DD', kg?: body weight, old?, log: {exercise id: {sets: [[kg, reps]], note}}}],
 //   plans: [{id, w: workout id, date, time: 'HH:MM' or '', cal?: handed to Apple Calendar}],
 //   backup: date of the last backup }
 //
@@ -43,7 +43,7 @@ export function clean(o) {
       if (!Object.hasOwn(out.ex, e) || !plain(l) || !Array.isArray(l.sets)) bad();
       log[e] = { sets: l.sets.slice(0, 50).map(s => Array.isArray(s) ? [text(s[0], 10), text(s[1], 10)] : bad()), note: text(l.note, 1000) };
     }
-    out.days.push({ id: d.id, w: d.w, date: d.date, log, ...(d.old && { old: 1 }) });
+    out.days.push({ id: d.id, w: d.w, date: d.date, log, ...(text(d.kg, 10) && { kg: text(d.kg, 10) }), ...(d.old && { old: 1 }) });
   }
   // Logs from before the calendar have no plans.
   if (o.plans !== undefined && !Array.isArray(o.plans)) bad();
@@ -71,6 +71,7 @@ export function merge(a, b) {
     const mine = a.days.find(x => x.id === d.id);
     if (!mine) { a.days.push(d); continue; }
     if (!d.old) delete mine.old;
+    if (d.kg) mine.kg ||= d.kg;
     for (const [e, l] of Object.entries(d.log)) if (!full(mine.log[e]).length && !mine.log[e]?.note) mine.log[e] = l;
   }
   for (const p of b.plans) if (!a.plans.some(x => x.id === p.id)) a.plans.push(p);

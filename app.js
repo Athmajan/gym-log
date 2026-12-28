@@ -96,6 +96,12 @@ const thumb = id => (pics.has(id) ? `<img class="thumb" src="${pics.get(id)}" al
 const row = (a, b, s, pic = '') =>
   `<button class="row" data-a="${a}">${pic}<span class="grow"><b>${b}</b><small>${s}</small></span><span class="arr" aria-hidden="true">›</span></button>`;
 
+const kgOf = d => parseFloat(d.kg) || 0;
+// Days with a body weight, oldest first. When a date has two, the later one counts.
+const weights = () =>
+  [...new Map(S.days.filter(d => kgOf(d) > 0).map(d => [d.date, { id: d.id, date: d.date, v: kgOf(d) }])).values()].sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
 const points = (e, m) =>
   S.days
     .filter(d => d.log[e])
@@ -114,15 +120,17 @@ const points = (e, m) =>
     })
     .filter(p => p.v > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
-const metric = v => (points(v.id, 'top').length ? v.m || 'top' : 'reps');
+const shown = v => (v.p == 'kg' ? weights() : points(v.id, metric(v)));
+const metric = v => (v.p == 'kg' ? 'body' : points(v.id, 'top').length ? v.m || 'top' : 'reps');
 const num = n => (Math.round(n * 10) / 10).toLocaleString('en-GB'),
   unit = m => (m == 'reps' ? ' reps' : ' kg');
 const progress = v => {
   const m = metric(v),
-    n = points(v.id, m).length;
+    n = shown(v).length;
+  if (!n && m == 'body') return '<p class="soft">Your trend starts after the first weight you fill in on a workout day.</p>';
   if (!n) return '<p class="soft">Your progress line starts after the first workout you log.</p>';
-  return `${m == 'reps' ? '<p class="soft">Most reps in one set</p>' : `<div class="seg"><button data-a="metric:top" aria-pressed="${m == 'top'}">Heaviest set</button><button data-a="metric:total" aria-pressed="${m == 'total'}">Total lifted</button></div>`}
-<p class="now" id="now" aria-live="polite"></p><svg id="chart" tabindex="0" role="img" aria-label="Line graph of ${m == 'total' ? 'total weight lifted' : m == 'reps' ? 'most reps' : 'heaviest set'} by date. Use the left and right arrow keys to read each day."></svg>${n == 1 ? '<p class="soft">Log one more day to see the line.</p>' : m == 'total' ? '<p class="soft">Weight times reps, added up over all sets.</p>' : ''}`;
+  return `${m == 'body' ? '' : m == 'reps' ? '<p class="soft">Most reps in one set</p>' : `<div class="seg"><button data-a="metric:top" aria-pressed="${m == 'top'}">Heaviest set</button><button data-a="metric:total" aria-pressed="${m == 'total'}">Total lifted</button></div>`}
+<p class="now" id="now" aria-live="polite"></p><svg id="chart" tabindex="0" role="img" aria-label="Line graph of ${m == 'body' ? 'your body weight' : m == 'total' ? 'total weight lifted' : m == 'reps' ? 'most reps' : 'heaviest set'} by date. Use the left and right arrow keys to read each day."></svg>${n == 1 ? '<p class="soft">Log one more day to see the line.</p>' : m == 'total' ? '<p class="soft">Weight times reps, added up over all sets.</p>' : ''}`;
 };
 let sel = -1;
 const chart = () => {
@@ -130,7 +138,7 @@ const chart = () => {
   if (!g) return;
   const v = V,
     m = metric(v),
-    ps = points(v.id, m),
+    ps = shown(v),
     w = g.clientWidth,
     h = 190;
   if (!w) return;
@@ -138,7 +146,7 @@ const chart = () => {
   const vs = ps.map(p => p.v),
     lo = Math.min(...vs),
     hi = Math.max(...vs),
-    raw = Math.max((hi - lo) / 2, hi * 0.04, m == 'reps' ? 1 : 0.5),
+    raw = Math.max((hi - lo) / 2, m == 'body' ? 0 : hi * 0.04, m == 'reps' ? 1 : 0.5),
     mag = 10 ** Math.floor(Math.log10(raw)),
     st = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= raw);
   let a = Math.max(0, Math.floor(lo / st) * st),
@@ -306,6 +314,7 @@ ${p ? `<button class="txt" data-a="delplan">${sure == 'delplan' ? 'Tap again to 
               .join('')}</div>`
           : `<div class="empty"><p>Create your first workout, then add exercises to it. If you have a backup file, load it instead.</p></div>`
       }<button class="go ${ws.length ? 'alt' : ''}" data-a="neww">Add a workout</button>${ws.length ? '' : '<button class="go alt" data-a="backup">Load a backup file</button>'}</section>
+${S.days.length ? `<section><h2>Body weight</h2><div class="list">${row('kg', weights().length ? num(weights().at(-1).v) + ' kg' : 'Weight trend', weights().length ? fmt(weights().at(-1).date) + '. Show the trend' : 'Fill in your weight on a workout day')}</div></section>` : ''}
 ${ios && !installed ? `<section class="empty"><h2>Put this on your Home Screen first</h2><ol><li>Tap the Share button in Safari.</li><li>Tap Add to Home Screen.</li><li>Open Gym log from its new icon.</li></ol><p class="soft">The icon keeps its own log, so anything you enter here in Safari won't show up there.</p></section>` : ''}
 ${backupDue() ? `<section class="empty"><p>${S.backup ? `Your last backup was ${ago(S.backup)} days ago.` : "You haven't made a backup yet."} Your log is only on this phone.</p><button class="txt" data-a="backup">Make a backup</button></section>` : ''}</main>` +
       tabs(0)
@@ -350,7 +359,8 @@ ${
           return row(
             'd:' + d.id,
             fmt(d.date),
-            n ? n + ' sets logged' : d.old ? 'Results not copied yet' : d.date < today() ? 'No results recorded' : 'Nothing logged yet',
+            (kgOf(d) ? `Body weight ${num(kgOf(d))} kg. ` : '') +
+              (n ? n + ' sets logged' : d.old ? 'Results not copied yet' : d.date < today() ? 'No results recorded' : 'Nothing logged yet'),
           );
         })
         .join('')}</div></section>`
@@ -371,11 +381,14 @@ ${
   d(v) {
     const d = D(v.id),
       w = W(d.w);
+    const was = weights().findLast(p => p.date < d.date);
     const ids = [...new Set([...w.ex, ...Object.keys(d.log)])].filter(e => S.ex[e]);
     return (
       head(d.date == today() ? "Today's workout" : fmt(d.date), esc(w.name), v.from ? 'from' : 'w:' + w.id) +
       `<main>
 <label>Date<input type="date" id="date" value="${d.date}"></label>
+<label>Your weight, kg<span class="soft">${was ? `Last time ${num(was.v)} kg, ${fmt(was.date)}` : 'Optional'}</span><input id="kg" inputmode="decimal" autocomplete="off" value="${esc(d.kg)}" placeholder="kg"></label>
+<button class="txt" data-a="kg">Show weight trend</button>
 ${ids
   .map(e => {
     const x = S.ex[e],
@@ -404,6 +417,15 @@ ${Array.from({ length: n }, (_, i) => {
         .map(([k, x]) => row('x:' + k, esc(x.name), goal(x), thumb(k)))
         .join('')}</div></section></main>` +
       tabs(1)
+    );
+  },
+  kg(v) {
+    const ps = weights().reverse();
+    return (
+      head('Body weight', 'From your workout days', 'from') +
+      `<main><section><h2>Trend</h2><div id="prog">${progress(v)}</div></section>
+${ps.length ? `<section><h2>All weights</h2><div class="list">${ps.map(p => row('d:' + p.id, num(p.v) + ' kg', fmt(p.date))).join('')}</div></section>` : ''}</main>` +
+      tabs(0)
     );
   },
   x(v) {
@@ -522,8 +544,9 @@ const A = {
   },
   neww: () => go({ p: 'fw' }),
   w: id => go({ p: 'w', id }),
-  d: id => go({ p: 'd', id, from: V.p == 'cal' ? V : undefined }),
+  d: id => go({ p: 'd', id, from: V.p == 'cal' || V.p == 'kg' ? V : undefined }),
   x: id => go({ p: 'x', id, from: V }),
+  kg: () => go({ p: 'kg', from: V }),
   from: () => go(V.from || { p: 'home' }),
   start(w) {
     let d = S.days.find(d => d.w == w && d.date == today());
@@ -586,7 +609,7 @@ const A = {
   done() {
     const d = D(V.id);
     // A past day can be empty on purpose: trained, but no results written down.
-    if (d.date == today() && !Object.values(d.log).some(l => full(l).length || l.note)) S.days = S.days.filter(x => x != d);
+    if (d.date == today() && !d.kg && !Object.values(d.log).some(l => full(l).length || l.note)) S.days = S.days.filter(x => x != d);
     go(V.from || { p: 'w', id: d.w });
   },
   deld() {
@@ -680,7 +703,11 @@ app.addEventListener('input', e => {
     const [x, i, k] = t.dataset.s.split(':');
     at(log(D(v.id), x), +i)[k] = t.value.replace(',', '.').trim();
   } else if (t.dataset.n) log(D(v.id), t.dataset.n).note = t.value;
-  else if (t.id == 'wname') {
+  else if (t.id == 'kg') {
+    const d = D(v.id);
+    d.kg = t.value.replace(',', '.').trim();
+    if (!d.kg) delete d.kg;
+  } else if (t.id == 'wname') {
     if (t.value.trim()) W(v.id).name = t.value.trim();
   } else if (v.p == 'fx') v.f = read();
   else if (v.p == 'fw') v.t = t.value;
@@ -698,11 +725,13 @@ app.addEventListener('change', async e => {
       } catch {
         throw new Error('This is not a Gym log backup.');
       }
-      const before = new Map(S.days.map(d => [d.id, JSON.stringify(d.log)])),
+      const before = new Map(S.days.map(d => [d.id, JSON.stringify([d.log, d.kg])])),
         x = Object.keys(S.ex).length;
       S = merge(S, clean(o));
       save();
-      const nd = S.days.filter(d => Object.values(d.log).some(l => full(l).length) && before.get(d.id) !== JSON.stringify(d.log)).length,
+      const nd = S.days.filter(
+          d => (d.kg || Object.values(d.log).some(l => full(l).length)) && before.get(d.id) !== JSON.stringify([d.log, d.kg]),
+        ).length,
         nx = Object.keys(S.ex).length - x,
         np = await mergePics(o.pics ?? {}, S.ex).catch(() => {
           throw new Error('Your log was loaded, but the pictures could not be saved.');

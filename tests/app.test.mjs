@@ -249,6 +249,35 @@ test('add to the calendar with one tap through the shortcut', async () => {
   assert.deepEqual(p.errors, []);
 });
 
+test('body weight and its trend', async () => {
+  const p = await open();
+  const days = [['d1', '2026-01-05', '83'], ['d2', '2026-01-12', '82.2'], ['d3', '2026-01-19']].map(([id, date, kg]) => ({ id, w: 'a', date, log: {}, ...(kg && { kg }) }));
+  await p.evaluate(days => localStorage.setItem('gymlog-1', JSON.stringify({ ex: { row: { name: 'Row', sets: 1 } }, workouts: [{ id: 'a', name: 'Legs', ex: ['row'] }], days })), days);
+  const kept = () => p.evaluate(() => JSON.parse(localStorage.getItem('gymlog-1')).days);
+  await p.reload();
+  await p.click('text="Legs"');
+  await p.click(`text="Start today's workout"`);
+  assert.match(await main(p), /Last time 82\.2 kg, Mon, 12 Jan 2026/i);
+  await p.fill('#kg', '81,5');
+  await p.click('text="Show weight trend"');
+  assert.equal(await p.locator('#chart circle').count(), 3);
+  assert.match(await p.innerText('#now'), /81\.5 kg/);
+  await p.click('text="‹ Back"');
+  assert.equal(await p.inputValue('#kg'), '81.5');
+  await p.click('text="Save workout"'); // only a weight today is still worth keeping
+  assert.deepEqual((await kept()).slice(0, 3), days);
+  assert.equal((await kept())[3].kg, '81.5');
+  assert.match(await main(p), /Body weight 81\.5 kg/);
+  await p.click('text="Workouts"');
+  await p.click('.row:has-text("81.5 kg")');
+  await p.click('.row:has-text("83 kg")');
+  await p.fill('#kg', '');
+  await p.click('text="Save workout"');
+  assert.match(await p.innerText('h1'), /Body weight/);
+  assert.equal(await p.locator('#chart circle').count(), 2);
+  assert.deepEqual(p.errors, []);
+});
+
 test('saving a past workout with no results keeps it', async () => {
   const p = await open();
   await p.evaluate(() => localStorage.setItem('gymlog-1', JSON.stringify({

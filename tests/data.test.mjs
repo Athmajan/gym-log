@@ -93,6 +93,17 @@ test('merge fills an empty day, and does not bring back a removed exercise', () 
   assert.deepEqual(out.workouts[0].ex, []);
 });
 
+test('body weight is kept, and a backup only fills an empty one', () => {
+  const file = log();
+  file.days[0].kg = '82.4';
+  assert.deepEqual(clean(file), file);
+  assert.equal(merge(log(), clean(file)).days[0].kg, '82.4');
+  const mine = log();
+  mine.days[0].kg = '81';
+  assert.equal(merge(mine, file).days[0].kg, '81');
+  assert.equal(merge(mine, log()).days[0].kg, '81');
+});
+
 test('video reads YouTube links only', () => {
   const id = 'dQw4w9WgXcQ';
   for (const u of [`https://youtu.be/${id}?si=x`, `https://www.youtube.com/watch?v=${id}`, `https://m.youtube.com/shorts/${id}`, `youtu.be/${id}`]) assert.equal(video(u)?.id, id, u);
