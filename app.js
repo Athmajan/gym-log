@@ -1,4 +1,4 @@
-import { addDays, addMonths, ics, monthGrid } from './calendar.js';
+import { addDays, addMonths, ics, monthGrid, shortcutLink } from './calendar.js';
 import { clean, empty, full, merge, video } from './data.js';
 import { loadPics, mergePics, pics, setPic, shrink } from './pics.js';
 
@@ -43,6 +43,19 @@ const save = () => {
     sessionStorage.setItem(KEY + '-view', JSON.stringify(V));
   } catch {}
 };
+// Whether this phone has the Apple shortcut. It belongs to the phone, so it is kept out of the log and its backups.
+const CAN = KEY + '-shortcut';
+const oneTap = plans => localStorage.getItem(CAN) == '1' && plans.every(p => p.time);
+const addButton = (plans, look = '') =>
+  oneTap(plans)
+    ? `<a class="go ${look}" data-a="opened" href="${esc(shortcutLink(plans, p => W(p.w).name))}">Add to Apple Calendar</a>`
+    : `<button class="go ${look}" data-a="send">Add to Apple Calendar</button>`;
+const setupLink = plans =>
+  localStorage.getItem(CAN) == '1'
+    ? plans.every(p => p.time)
+      ? '<button class="txt" data-a="send">Use a calendar file instead</button>'
+      : ''
+    : '';
 const ago = s => Math.round((new Date(today()) - new Date(s)) / 864e5);
 const backupDue = () => {
   const last = S.days.filter(d => Object.values(d.log).some(l => full(l).length)).length;
@@ -206,7 +219,7 @@ const P = {
     return (
       head('Calendar', 'Past workouts and what you have planned') +
       `<main>
-${ask.length ? `<section class="empty ask"><h2>Add ${ask.length == 1 ? 'it' : `all ${ask.length}`} to Apple Calendar?</h2><p>${ask.length == 1 ? `${esc(W(ask[0].w).name)}, ${fmt(ask[0].date)}${ask[0].time ? ', ' + ask[0].time : ''}.` : `${esc(W(ask[0].w).name)}, every week from ${fmt(ask[0].date)}.`} Choose Calendar in the list that opens, then Add.</p><button class="go" data-a="send">Add to Apple Calendar</button><button class="txt" data-a="noask">Not now</button></section>` : ''}
+${ask.length ? `<section class="empty ask"><h2>Add ${ask.length == 1 ? 'it' : `all ${ask.length}`} to Apple Calendar?</h2><p>${ask.length == 1 ? `${esc(W(ask[0].w).name)}, ${fmt(ask[0].date)}${ask[0].time ? ', ' + ask[0].time : ''}.` : `${esc(W(ask[0].w).name)}, every week from ${fmt(ask[0].date)}.`}${oneTap(ask) ? '' : ' Choose Calendar in the list that opens, then Add.'}</p>${addButton(ask)}${setupLink(ask)}<button class="txt" data-a="noask">Not now</button></section>` : ''}
 ${v.note ? `<p class="empty" role="status">${esc(v.note)}</p>` : ''}
 <section><div class="bar"><button class="step" data-a="month:-1" aria-label="Previous month">‹</button><h2 aria-live="polite">${monthName(month)}</h2><button class="step" data-a="month:1" aria-label="Next month">›</button></div>
 <div class="month">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<span class="soft">${d}</span>`).join('')}${monthGrid(
@@ -223,7 +236,8 @@ ${v.note ? `<p class="empty" role="status">${esc(v.note)}</p>` : ''}
 <section><h2>${day == now ? 'Today' : fmt(day)}</h2>${done.length || due.length ? `<div class="list">${done.map(d => row('d:' + d.id, esc(W(d.w).name), 'Trained. Open to see the results')).join('')}${due.map(planRow).join('')}</div>` : `<p class="soft">${day < now ? 'No workout on this day.' : 'Nothing planned.'}</p>`}
 ${day == now ? [...new Set(due.map(p => p.w))].map(w => `<button class="go" data-a="start:${w}">Start ${esc(W(w).name)}</button>`).join('') : ''}
 ${day >= now ? (live().length ? `<button class="go ${day == now && due.length ? 'alt' : ''}" data-a="newplan:${day}">Plan a workout</button>` : '<p class="soft">Create a workout first, then plan it here.</p>') : ''}</section>
-${next.length ? `<section><h2>Coming up</h2><div class="list">${next.slice(0, 8).map(planRow).join('')}</div></section>` : ''}</main>` +
+${next.length ? `<section><h2>Coming up</h2><div class="list">${next.slice(0, 8).map(planRow).join('')}</div></section>` : ''}
+<button class="txt" data-a="setup">Set up one-tap Apple Calendar</button></main>` +
       tabs(3)
     );
   },
@@ -251,8 +265,27 @@ ${
         .join('')}</select></label>`
 }
 <p class="err" id="err" role="alert"></p><button class="go">Save plan</button></form>
-${p && p.date >= today() ? `<button class="go alt" data-a="sendone">Add to Apple Calendar</button>` : ''}
+${p && p.date >= today() ? addButton([p], 'alt') + setupLink([p]) : ''}
 ${p ? `<button class="txt" data-a="delplan">${sure == 'delplan' ? 'Tap again to delete this plan' : 'Delete this plan'}</button>` : ''}</main>`
+    );
+  },
+  setup() {
+    const test = [{ date: addDays(today(), 1), time: '18:00' }];
+    return (
+      head('One-tap calendar', 'Set up once on each iPhone', 'from') +
+      `<main><section><p>Apple lets only its own Shortcuts app add events for a web app. Make this small shortcut once, and Gym log can then add workouts with one tap.</p></section>
+<section><h2>1. Make the shortcut</h2><ol>
+<li>Open the Shortcuts app and tap +. Rename the new shortcut to <b>Gym log</b>, spelled exactly like that.</li>
+<li>Add the action <b>Get Dictionary from Input</b>. Set its input to <b>Shortcut Input</b>.</li>
+<li>Add <b>Get Dictionary Value</b>. Type <b>events</b> as the key.</li>
+<li>Add <b>Repeat with Each</b>. It should repeat with the Dictionary Value.</li>
+<li>Add <b>Add New Event</b> and drag it inside the repeat, above End Repeat.</li>
+<li>For the event's title, choose the variable <b>Repeat Item</b>. Tap it, set its type to <b>Dictionary</b> and type <b>title</b> as the key.</li>
+<li>Do the same for the start date with the key <b>start</b>, and for the end date with the key <b>end</b>.</li>
+<li>After End Repeat, add <b>Open App</b> and choose <b>Calendar</b>. Tap Done.</li></ol></section>
+<section><h2>2. Try it</h2><p>This adds “Gym log test” tomorrow at 18:00. If iOS asks for permission, allow it. Delete the test event afterwards.</p><a class="go alt" href="${esc(shortcutLink(test, () => 'Gym log test'))}">Add a test event</a></section>
+<section><h2>3. Turn it on</h2><p>Did the test event show up in Calendar, on the right day and time?</p><button class="go" data-a="setupdone">Yes, use one tap from now on</button>${localStorage.getItem(CAN) == '1' ? '<button class="txt" data-a="setupoff">Go back to calendar files</button>' : ''}</section>
+<section><h2>Another iPhone</h2><p>There you don't need to make it again. In Shortcuts, hold the Gym log shortcut, tap Share and send the iCloud link. On the other phone, add it from the link, then do steps 2 and 3 there.</p></section></main>`
     );
   },
   home() {
@@ -455,8 +488,24 @@ const A = {
     save();
     draw();
   },
-  send: () => share(V.ask),
-  sendone: () => share([V.id]),
+  send: () => share(V.ask || [V.id]),
+  // The link itself opens Shortcuts. The screen changes after that, because a link taken off the page does not open.
+  opened: () =>
+    setTimeout(() =>
+      sent(
+        S.plans.filter(p => (V.ask || [V.id]).includes(p.id)),
+        'Handed to Apple Shortcuts. Check that the workout shows in your Calendar app.',
+      ),
+    ),
+  setup: () => go({ p: 'setup', from: V }),
+  setupdone() {
+    localStorage.setItem(CAN, '1');
+    go(V.from);
+  },
+  setupoff() {
+    localStorage.removeItem(CAN);
+    go(V.from);
+  },
   delplan() {
     if (sure != 'delplan') {
       sure = 'delplan';
@@ -587,6 +636,11 @@ const A = {
     if (V.p == 'backup') draw();
   },
 };
+// Marks plans as handed to Apple Calendar and goes back to the calendar screen.
+const sent = (plans, note) => {
+  for (const p of plans) p.cal = 1;
+  go({ ...(V.p == 'fp' ? V.from : V), p: 'cal', ask: undefined, note });
+};
 // Hands plans to iOS as a calendar file. A web app cannot write to Apple Calendar itself, or change
 // an event there later. Sharing must start right in the tap, so nothing may be awaited before it.
 const download = file => {
@@ -606,13 +660,12 @@ const share = async ids => {
       download(file);
       note = 'Calendar file saved. Open it to add the workout to your calendar.';
     }
-    for (const p of plans) p.cal = 1;
     note ||= 'Sent. Check that the workout shows in your Calendar app.';
   } catch (e) {
     if (e.name == 'AbortError') return;
-    note = 'The calendar file could not be opened. Please try again.';
+    return sent([], 'The calendar file could not be opened. Please try again.');
   }
-  go({ ...(V.p == 'fp' ? V.from : V), p: 'cal', ask: undefined, note });
+  sent(plans, note);
 };
 app.addEventListener('click', e => {
   const b = e.target.closest('[data-a]');

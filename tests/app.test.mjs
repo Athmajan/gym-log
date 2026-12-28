@@ -210,6 +210,45 @@ test('plan, send to the calendar, move, delete, and train', async () => {
   assert.deepEqual(p.errors, []);
 });
 
+test('add to the calendar with one tap through the shortcut', async () => {
+  const p = await open();
+  await p.evaluate(() => localStorage.setItem('gymlog-1', JSON.stringify({ ex: {}, workouts: [{ id: 'a', name: 'Legs', ex: [] }], days: [] })));
+  const url = () => p.evaluate(() => sessionStorage.opened);
+  const plans = () => p.evaluate(() => JSON.parse(localStorage.getItem('gymlog-1')).plans);
+  // Stands in for iOS: keeps the links that would open Shortcuts, if they are still on the page.
+  await p.addInitScript(() => window.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="shortcuts:"]');
+    if (a?.isConnected) { e.preventDefault(); sessionStorage.opened = a.href; }
+  }));
+  await p.reload();
+  await p.click('text="Calendar"');
+  await p.click('text="Plan a workout"');
+  await p.fill('#p-time', '18:00');
+  await p.selectOption('#p-weeks', '4');
+  await p.click('text="Save plan"');
+  await p.click('text="Set up one-tap Apple Calendar"');
+  await p.click('text="Add a test event"');
+  assert.match(decodeURIComponent(await url()), /Gym log test/);
+  await p.click('text="Yes, use one tap from now on"');
+  await p.click('text="Add to Apple Calendar"');
+  await p.waitForSelector('text=/Handed to Apple Shortcuts/');
+  assert.equal(JSON.parse(decodeURIComponent((await url()).split('&text=')[1])).events.length, 4);
+  assert.ok((await plans()).every(x => x.cal));
+
+  await p.click('text="Set up one-tap Apple Calendar"'); // and it can be turned off
+  await p.click('text="Go back to calendar files"');
+  assert.equal(await p.evaluate(() => localStorage.getItem('gymlog-1-shortcut')), null);
+  await p.click('text="Set up one-tap Apple Calendar"');
+  await p.click('text="Yes, use one tap from now on"');
+
+  await p.click('text="Plan a workout"'); // a whole day still goes as a file
+  await p.fill('#p-time', '');
+  await p.click('text="Save plan"');
+  assert.equal(await p.locator('a[href^="shortcuts:"]').count(), 0);
+  assert.equal(await p.locator('[data-a="send"]').count(), 1);
+  assert.deepEqual(p.errors, []);
+});
+
 test('saving a past workout with no results keeps it', async () => {
   const p = await open();
   await p.evaluate(() => localStorage.setItem('gymlog-1', JSON.stringify({

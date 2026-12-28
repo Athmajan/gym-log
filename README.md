@@ -23,7 +23,8 @@ There is no build step. `npm start` serves the app at http://localhost:8000.
 
 A phone looks for an update each time the app opens, downloads it in the background and then offers it with a button.
 
-Planned workouts reach Apple Calendar as a calendar file through the share sheet. The app cannot change or
+Planned workouts reach Apple Calendar as a calendar file through the share sheet, or with one tap through a
+small Apple shortcut that each person makes by hand. The app shows the steps for it. The app cannot change or
 remove an event after that, so it tells you when one needs deleting there.
 
 Fonts: Barlow, under the SIL Open Font License in `fonts/LICENSE`.

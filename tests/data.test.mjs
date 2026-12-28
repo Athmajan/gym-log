@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, addMonths, ics, monthGrid } from '../calendar.js';
+import { addDays, addMonths, ics, monthGrid, shortcutLink } from '../calendar.js';
 import { clean, merge, video } from '../data.js';
 
 const log = () => ({
@@ -54,6 +54,16 @@ test('calendar file', () => {
   assert.ok(t.split('\r\n').every(l => Buffer.byteLength(l) <= 75));
   assert.ok(t.replace(/\r\n /g, '').includes('ä'.repeat(60)));
   assert.equal(new Set(t.match(/UID:.*/g)).size, 2);
+});
+
+test('shortcut link', () => {
+  const link = shortcutLink([{ date: '2026-12-31', time: '23:30' }, { date: '2027-07-01', time: '18:00' }], () => 'Legs & "arms" + ä');
+  assert.ok(link.startsWith('shortcuts://run-shortcut?name=Gym%20log&input=text&text=%7B'));
+  const { events } = JSON.parse(decodeURIComponent(link.split('&text=')[1]));
+  assert.equal(events[0].title, 'Legs & "arms" + ä');
+  assert.match(events[0].start, /^2026-12-31T23:30:00[+-]\d\d:\d\d$/);
+  assert.match(events[0].end, /^2027-01-01T00:30:00/);
+  assert.equal(+new Date(events[1].start), +new Date(2027, 6, 1, 18));
 });
 
 test('merge adds what is missing and never changes what is there', () => {

@@ -71,3 +71,20 @@ export const ics = (plans, name, now = new Date()) =>
   ]
     .map(fold)
     .join('\r\n');
+
+/**
+ * A link that runs the "Gym log" shortcut in Apple's Shortcuts app, which adds each plan as an hour-long event.
+ * Every plan needs a time. The shortcut gets {"events": [{"title", "start", "end"}]} as its input.
+ */
+export const shortcutLink = (plans, name) => {
+  const at = d => {
+    const off = -d.getTimezoneOffset(),
+      size = Math.abs(off);
+    return `${iso(d)}T${two(d.getHours())}:${two(d.getMinutes())}:00${off < 0 ? '-' : '+'}${two(Math.floor(size / 60))}:${two(size % 60)}`;
+  };
+  const events = plans.map(p => {
+    const start = local(p.date, p.time);
+    return { title: name(p), start: at(start), end: at(new Date(+start + 36e5)) };
+  });
+  return `shortcuts://run-shortcut?name=${encodeURIComponent('Gym log')}&input=text&text=${encodeURIComponent(JSON.stringify({ events }))}`;
+};
